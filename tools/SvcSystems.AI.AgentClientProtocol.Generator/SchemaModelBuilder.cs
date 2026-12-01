@@ -635,6 +635,13 @@ internal sealed class SchemaModelBuilder(
                 index++;
                 continue;
             }
+            if (cases.Any(item => string.Equals(item.DiscriminatorValue, discriminatorValue, StringComparison.Ordinal)))
+            {
+                branchSchemasAreObjects = false;
+                ReportUnsupported(name, "union branch '" + caseDefinition + "' repeats the '" + discriminatorValue + "' discriminator value");
+                index++;
+                continue;
+            }
             var referencedVariantName = GetReusableAllOfReferenceName(schema, branchSchema);
             if (referencedVariantName is not null && _definitions.TryGetValue(referencedVariantName, out var referencedDefinition))
             {

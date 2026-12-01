@@ -1117,6 +1117,52 @@ public sealed class JsonSchemaSourceGeneratorTests
     }
 
     [Fact]
+    public void ReportsAndSkipsTaggedUnionBranchesWithRepeatedDiscriminatorValues()
+    {
+        const string schema = """
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$defs": {
+                "Notification": {
+                  "discriminator": { "propertyName": "kind" },
+                  "oneOf": [
+                    {
+                      "title": "First",
+                      "type": "object",
+                      "properties": {
+                        "kind": { "const": "shared" },
+                        "first": { "type": "string" }
+                      },
+                      "required": ["kind", "first"]
+                    },
+                    {
+                      "title": "Second",
+                      "type": "object",
+                      "properties": {
+                        "kind": { "const": "shared" },
+                        "second": { "type": "string" }
+                      },
+                      "required": ["kind", "second"]
+                    }
+                  ]
+                }
+              }
+            }
+            """;
+
+        var result = RunGenerator(schema, "repeated-discriminator-value.schema.json");
+
+        var diagnostic = Assert.Single(result.Diagnostics.Where(item => item.Id == "ACPGEN003"));
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains("Second", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("repeats the 'shared' discriminator value", diagnostic.GetMessage(), StringComparison.Ordinal);
+        var notification = Assert.Single(result.GeneratedSources, source =>
+            ContainsClassDeclaration(source, "Notification"));
+        Assert.Contains("[JsonDerivedType(typeof(NotificationFirstShared), \"shared\")]", notification, StringComparison.Ordinal);
+        Assert.DoesNotContain("NotificationSecondShared", string.Join('\n', result.GeneratedSources), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void IntentionallyUnconstrainedReferencesRemainJsonElements()
     {
         const string schema = """
@@ -1179,7 +1225,7 @@ public sealed class JsonSchemaSourceGeneratorTests
               "$defs": {
                 "TaskState": {
                   "type": "string",
-                  "enum": ["in-progress", "awaiting_input", "done"]
+                  "enum": ["in-progress", "awaiting_input", "done", ""]
                 },
                 "Task": {
                   "type": "object",
@@ -1197,6 +1243,8 @@ public sealed class JsonSchemaSourceGeneratorTests
         Assert.Contains("InProgress", enumSource, StringComparison.Ordinal);
         Assert.Contains("JsonStringEnumMemberName(\"in-progress\")", enumSource, StringComparison.Ordinal);
         Assert.Contains("JsonStringEnumMemberName(\"awaiting_input\")", enumSource, StringComparison.Ordinal);
+        Assert.Contains("Value3", enumSource, StringComparison.Ordinal);
+        Assert.Contains("JsonStringEnumMemberName(\"\")", enumSource, StringComparison.Ordinal);
         var task = Assert.Single(result.GeneratedSources.Where(source => ContainsClassDeclaration(source, "Task")));
         Assert.Contains("public required TaskState State { get; init; }", task, StringComparison.Ordinal);
         var jsonContext = Assert.Single(result.GeneratedSources.Where(source => source.Contains("JsonSourceGenerationOptions", StringComparison.Ordinal)));
@@ -1248,6 +1296,10 @@ public sealed class JsonSchemaSourceGeneratorTests
             StringSplitOptions.None).Length - 1);
         Assert.Contains("JsonStringEnumMemberName(\"unknown\")", discriminator, StringComparison.Ordinal);
         Assert.Contains("JsonStringEnumMemberName(\"Unknown\")", discriminator, StringComparison.Ordinal);
+        var discriminatorParser = Assert.Single(result.GeneratedSources, source =>
+            source.Contains("ParseStateUpdateDiscriminator", StringComparison.Ordinal));
+        Assert.Contains("\"Unknown\" => StateUpdateDiscriminator.Unknown2,", discriminatorParser, StringComparison.Ordinal);
+        Assert.Contains("_ => StateUpdateDiscriminator.Unknown", discriminatorParser, StringComparison.Ordinal);
     }
 
     [Fact]

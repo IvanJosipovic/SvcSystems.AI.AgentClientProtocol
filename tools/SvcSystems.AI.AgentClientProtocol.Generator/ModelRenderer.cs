@@ -168,14 +168,15 @@ internal static class ModelRenderer
             .AppendLine("{");
         foreach (var discriminator in model.Types.OfType<EnumModel>().Where(type => type.Name.EndsWith("Discriminator", StringComparison.Ordinal)))
         {
+            var memberNames = ResolveMemberNames(discriminator.Values);
             code.Append("    internal static ").Append(discriminator.Name).Append(" Parse").Append(discriminator.Name).AppendLine("(string? value) => value switch")
                 .AppendLine("    {");
-            foreach (var value in discriminator.Values.Skip(1))
+            for (var index = 1; index < discriminator.Values.Count; index++)
             {
-                code.Append("        ").Append(SymbolDisplay.FormatLiteral(value, true)).Append(" => ")
-                    .Append(discriminator.Name).Append('.').Append(Identifier(Pascal(value))).AppendLine(",");
+                code.Append("        ").Append(SymbolDisplay.FormatLiteral(discriminator.Values[index], true)).Append(" => ")
+                    .Append(discriminator.Name).Append('.').Append(memberNames[index]).AppendLine(",");
             }
-            code.Append("        _ => ").Append(discriminator.Name).Append('.').Append(Identifier(Pascal(discriminator.Values[0]))).AppendLine()
+            code.Append("        _ => ").Append(discriminator.Name).Append('.').Append(memberNames[0]).AppendLine()
                 .AppendLine("    };");
         }
         code.AppendLine("}");
@@ -346,19 +347,30 @@ internal static class ModelRenderer
             .AddModifiers(SyntaxFactory.Token(model.IsInternal ? SyntaxKind.InternalKeyword : SyntaxKind.PublicKeyword))
             .AddAttributeLists(AttributeList("JsonConverter", TypeOfArgument("JsonStringEnumConverter<" + model.Name + ">")));
 
-        var usedNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (value, index) in model.Values.Select((value, index) => (value, index)))
+        var memberNames = ResolveMemberNames(model.Values);
+        for (var index = 0; index < model.Values.Count; index++)
         {
-            var baseName = Identifier(Pascal(value));
-            if (string.IsNullOrEmpty(baseName)) baseName = "Value" + index;
-            var enumName = baseName;
-            var suffix = 2;
-            while (!usedNames.Add(enumName)) enumName = baseName + suffix++;
-            var member = SyntaxFactory.EnumMemberDeclaration(enumName)
-                .AddAttributeLists(AttributeList("JsonStringEnumMemberName", StringArgument(value)));
+            var member = SyntaxFactory.EnumMemberDeclaration(memberNames[index])
+                .AddAttributeLists(AttributeList("JsonStringEnumMemberName", StringArgument(model.Values[index])));
             declaration = declaration.AddMembers(member);
         }
         return declaration.WithLeadingTrivia(SummaryTrivia(model.Description));
+    }
+
+    private static IReadOnlyList<string> ResolveMemberNames(IReadOnlyList<string> values)
+    {
+        var usedNames = new HashSet<string>(StringComparer.Ordinal);
+        var names = new List<string>(values.Count);
+        for (var index = 0; index < values.Count; index++)
+        {
+            var pascalName = Pascal(values[index]);
+            var baseName = string.IsNullOrEmpty(pascalName) ? "Value" + index : Identifier(pascalName);
+            var name = baseName;
+            var suffix = 2;
+            while (!usedNames.Add(name)) name = baseName + suffix++;
+            names.Add(name);
+        }
+        return names;
     }
 
     private static string RenderUnion(UnionModel model, string modelNamespace, IReadOnlyList<string> namespaces, SchemaModel schemaModel, SchemaGeneratorOptions options)
