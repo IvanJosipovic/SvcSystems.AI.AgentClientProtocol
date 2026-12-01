@@ -595,7 +595,7 @@ internal sealed class SchemaModelBuilder(
         var enumName = name + "Discriminator";
         if (_model.Types.All(type => !string.Equals(type.Name, enumName, StringComparison.Ordinal)))
         {
-            _model.Types.Add(new EnumModel(enumName, ["unknown", .. values]));
+            _model.Types.Add(CreateDiscriminatorEnum(enumName, values));
         }
     }
 
@@ -737,10 +737,22 @@ internal sealed class SchemaModelBuilder(
         var discriminatorEnumName = name + "Discriminator";
         if (_model.Types.All(type => !string.Equals(type.Name, discriminatorEnumName, StringComparison.Ordinal)))
         {
-            _model.Types.Add(new EnumModel(
+            _model.Types.Add(CreateDiscriminatorEnum(
                 discriminatorEnumName,
-                ["unknown", .. cases.Select(item => item.DiscriminatorValue)]));
+                cases.Select(item => item.DiscriminatorValue)));
         }
+    }
+
+    private static EnumModel CreateDiscriminatorEnum(string name, IEnumerable<string> discriminatorValues)
+    {
+        var values = new List<string> { "unknown" };
+        var seen = new HashSet<string>(values, StringComparer.Ordinal);
+        foreach (var value in discriminatorValues)
+        {
+            if (seen.Add(value)) values.Add(value);
+        }
+
+        return new EnumModel(name, values);
     }
 
     private string GetUniqueGeneratedTypeName(string baseName)

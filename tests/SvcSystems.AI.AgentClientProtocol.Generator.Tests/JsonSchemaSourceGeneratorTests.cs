@@ -1204,6 +1204,53 @@ public sealed class JsonSchemaSourceGeneratorTests
     }
 
     [Fact]
+    public void DiscriminatorEnumHandlesUnknownAndNormalizedNameCollisions()
+    {
+        const string schema = """
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$defs": {
+                "StateUpdate": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "sessionUpdate": { "type": "string", "const": "unknown" },
+                        "text": { "type": "string" }
+                      },
+                      "required": ["sessionUpdate", "text"]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "sessionUpdate": { "type": "string", "const": "Unknown" },
+                        "delta": { "type": "string" }
+                      },
+                      "required": ["sessionUpdate", "delta"]
+                    }
+                  ],
+                  "discriminator": { "propertyName": "sessionUpdate" }
+                }
+              }
+            }
+            """;
+
+        var result = RunGenerator(schema, "discriminator-enum-collision.schema.json");
+
+        Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        var discriminator = Assert.Single(result.GeneratedSources, source =>
+            source.Contains("enum StateUpdateDiscriminator", StringComparison.Ordinal));
+        Assert.Contains("Unknown,", discriminator, StringComparison.Ordinal);
+        Assert.Contains("Unknown2", discriminator, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unknown3", discriminator, StringComparison.Ordinal);
+        Assert.Equal(1, discriminator.Split(
+            "JsonStringEnumMemberName(\"unknown\")",
+            StringSplitOptions.None).Length - 1);
+        Assert.Contains("JsonStringEnumMemberName(\"unknown\")", discriminator, StringComparison.Ordinal);
+        Assert.Contains("JsonStringEnumMemberName(\"Unknown\")", discriminator, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ClosedStringOneOfConstValuesGenerateClrEnumsInsteadOfPrimitiveStrings()
     {
         const string schema = """

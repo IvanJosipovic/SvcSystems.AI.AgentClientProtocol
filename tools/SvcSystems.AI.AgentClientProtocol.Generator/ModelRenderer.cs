@@ -346,10 +346,14 @@ internal static class ModelRenderer
             .AddModifiers(SyntaxFactory.Token(model.IsInternal ? SyntaxKind.InternalKeyword : SyntaxKind.PublicKeyword))
             .AddAttributeLists(AttributeList("JsonConverter", TypeOfArgument("JsonStringEnumConverter<" + model.Name + ">")));
 
+        var usedNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (value, index) in model.Values.Select((value, index) => (value, index)))
         {
-            var enumName = Identifier(Pascal(value));
-            if (string.IsNullOrEmpty(enumName)) enumName = "Value" + index;
+            var baseName = Identifier(Pascal(value));
+            if (string.IsNullOrEmpty(baseName)) baseName = "Value" + index;
+            var enumName = baseName;
+            var suffix = 2;
+            while (!usedNames.Add(enumName)) enumName = baseName + suffix++;
             var member = SyntaxFactory.EnumMemberDeclaration(enumName)
                 .AddAttributeLists(AttributeList("JsonStringEnumMemberName", StringArgument(value)));
             declaration = declaration.AddMembers(member);
