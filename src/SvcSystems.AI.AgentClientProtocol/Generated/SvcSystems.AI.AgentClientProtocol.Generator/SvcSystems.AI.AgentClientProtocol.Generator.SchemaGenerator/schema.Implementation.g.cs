@@ -27,7 +27,7 @@ public sealed partial class Implementation
     /// Intended for UI and end-user contexts and optimized to be human-readable
     /// and easily understood.
     /// 
-    /// If not provided, the name should be used for display.
+    /// If not provided, the name SHOULD be used for display.
     /// </summary>
     [JsonPropertyName("title")]
     public string? Title { get; init; }

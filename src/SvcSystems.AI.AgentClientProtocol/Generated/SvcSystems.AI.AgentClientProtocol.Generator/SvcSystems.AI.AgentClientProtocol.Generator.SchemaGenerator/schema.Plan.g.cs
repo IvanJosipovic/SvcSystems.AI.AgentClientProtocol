@@ -18,8 +18,8 @@ public sealed partial class Plan
     /// <summary>
     /// The list of tasks to be accomplished.
     /// 
-    /// When updating a plan, the agent must send a complete list of all entries
-    /// with their current status. The client replaces the entire plan with each update.
+    /// The Agent MUST send all entries with their current status.
+    /// The Client MUST replace the entire checklist with each update.
     /// </summary>
     [JsonPropertyName("entries")]
     public required List<PlanEntry> Entries { get; init; }

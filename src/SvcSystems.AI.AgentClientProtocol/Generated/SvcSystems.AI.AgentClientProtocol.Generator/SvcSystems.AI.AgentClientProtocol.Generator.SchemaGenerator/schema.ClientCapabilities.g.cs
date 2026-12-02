@@ -42,6 +42,28 @@ public sealed partial class ClientCapabilities
     public ClientSessionCapabilities? Session { get; init; }
 
     /// <summary>
+    /// Whether the client understands exposed subagent sessions.
+    /// 
+    /// Optional and nullable. Omitted or `null` both mean the client does not
+    /// advertise support.
+    /// Supplying `{}` means the client understands child associations, work-state
+    /// snapshots, session-directed messages, and restricted-session semantics.
+    /// 
+    /// See protocol docs: [Subagents](https://agentclientprotocol.com/protocol/v1/subagents)
+    /// </summary>
+    [JsonPropertyName("subagents")]
+    public SubagentCapabilities? Subagents { get; init; }
+
+    /// <summary>
+    /// Whether the Client supports `plan_update` and `plan_removed` session updates.
+    /// 
+    /// Optional. Omitted or `null` both mean the Client does not advertise support.
+    /// Supplying `{}` means the Client can receive both update types.
+    /// </summary>
+    [JsonPropertyName("plan")]
+    public PlanCapabilities? Plan { get; init; }
+
+    /// <summary>
     /// Authentication capabilities supported by the client.
     /// Determines which authentication method types the agent may include
     /// in its `InitializeResponse`.

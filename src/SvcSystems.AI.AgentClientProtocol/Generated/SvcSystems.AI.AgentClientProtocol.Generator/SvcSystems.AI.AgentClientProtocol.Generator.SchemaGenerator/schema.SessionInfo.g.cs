@@ -27,7 +27,7 @@ public sealed partial class SessionInfo
     public required string Cwd { get; init; }
 
     /// <summary>
-    /// Additional workspace roots reported for this session. Each path must be absolute.
+    /// Additional workspace roots reported for this session. Each path MUST be absolute.
     /// 
     /// When present, this is the complete ordered additional-root list reported
     /// by the Agent. Omitted and empty values are equivalent: the response

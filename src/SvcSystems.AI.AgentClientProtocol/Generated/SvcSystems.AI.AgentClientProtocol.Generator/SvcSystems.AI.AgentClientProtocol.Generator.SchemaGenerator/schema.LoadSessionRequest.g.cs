@@ -31,11 +31,11 @@ public sealed partial class LoadSessionRequest
     public required string Cwd { get; init; }
 
     /// <summary>
-    /// Additional workspace roots to activate for this session. Each path must be absolute.
+    /// Additional workspace roots to activate for this session. Each path MUST be absolute.
     /// 
     /// When omitted or empty, no additional roots are activated. When non-empty,
     /// this is the complete resulting additional-root list for the loaded
-    /// session. It may differ from any previously used or reported list as long as
+    /// session. It MAY differ from any previously used or reported list as long as
     /// the request `cwd` matches the session's `cwd`.
     /// </summary>
     [JsonPropertyName("additionalDirectories")]
@@ -50,7 +50,7 @@ public sealed partial class LoadSessionRequest
     /// <summary>
     /// System-level instructions for the loaded session.
     /// 
-    /// Optional. Omitted and `null` are equivalent. The Agent may then keep a
+    /// Optional. Omitted and `null` are equivalent. The Agent MAY then keep a
     /// system prompt it stored with the session or use its default instructions.
     /// Clients MUST only send this when the Agent advertises
     /// `sessionCapabilities.systemPrompt`, and SHOULD send the same value they used
