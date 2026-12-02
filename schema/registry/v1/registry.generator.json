@@ -3,5 +3,16 @@
   "namespace": "SvcSystems.AI.AgentClientProtocol.Registry.Models",
   "serializationNamespace": "SvcSystems.AI.AgentClientProtocol.Registry.Serialization",
   "jsonContextName": "RegistryJsonContext",
-  "generateJsonContext": true
+  "generateJsonContext": true,
+  "schemaTransforms": [
+    {
+      "source": "agent.schema.json",
+      "target": "registry.schema.json",
+      "sourceRootDefinition": "RegistryAgent",
+      "targetRootDefinition": "RegistryIndex",
+      "stripRoots": ["$schema", "$id"],
+      "rewriteDefinitionRefs": { "#/definitions/": "#/$defs/" },
+      "rewriteRefs": { "agent.schema.json": "#/$defs/RegistryAgent" }
+    }
+  ]
 }

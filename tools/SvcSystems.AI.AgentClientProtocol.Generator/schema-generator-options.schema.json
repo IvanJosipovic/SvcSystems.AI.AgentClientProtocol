@@ -35,7 +35,7 @@
       "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
     },
     "generateJsonContext": {
-      "description": "When true, generate a System.Text.Json source-generation context for the schema's model types. When the schema also defines client-side request or notification methods, generate callback route support alongside the context. When false or omitted, these files are not generated.",
+      "description": "When true, generate a System.Text.Json source-generation context for the schema's model types. When false or omitted, no context is generated.",
       "type": "boolean",
       "default": false
     },
@@ -50,6 +50,38 @@
       "type": "array",
       "items": { "type": "string", "minLength": 1, "description": "Exact name of a union definition in the paired JSON Schema." },
       "uniqueItems": true
+    },
+    "closedDiscriminators": {
+      "description": "Names of tagged union definitions whose discriminator values are exhaustively known. Listed unions generate closed polymorphic hierarchies and reject unknown discriminator values. By default tagged unions remain open so unknown values can be preserved by extensibility fallback cases.",
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "description": "Exact name of a tagged union definition in the paired JSON Schema." },
+      "uniqueItems": true
+    },
+    "schemaTransforms": {
+      "description": "Optional schema merge transforms applied before parsing. Transforms are applied in order and can rewrite $refs, inject definitions, and strip roots before the JSON Schema is parsed.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["source", "target"],
+        "properties": {
+          "source": { "type": "string", "minLength": 1, "description": "File name of the source schema to merge." },
+          "target": { "type": "string", "minLength": 1, "description": "File name of the target schema that receives the source definitions." },
+          "sourceRootDefinition": { "type": "string", "minLength": 1, "description": "Name of the generated wrapper definition for the source schema root." },
+          "targetRootDefinition": { "type": "string", "minLength": 1, "description": "Name of the generated wrapper definition for the target schema root." },
+          "stripRoots": { "type": "array", "items": { "type": "string" } },
+          "rewriteDefinitionRefs": {
+            "type": "object",
+            "description": "Map of reference prefix to replacement prefix, for example { \"#/definitions/\": \"#/$defs/\" }.",
+            "additionalProperties": { "type": "string" }
+          },
+          "rewriteRefs": {
+            "type": "object",
+            "description": "Map of exact $ref values to replacement $ref values.",
+            "additionalProperties": { "type": "string" }
+          }
+        },
+        "additionalProperties": false
+      }
     }
   },
   "propertyNames": {

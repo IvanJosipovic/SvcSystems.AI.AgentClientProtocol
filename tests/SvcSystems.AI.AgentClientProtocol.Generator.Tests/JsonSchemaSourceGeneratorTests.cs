@@ -166,7 +166,7 @@ public sealed class JsonSchemaSourceGeneratorTests
         Assert.Contains("[JsonDerivedType(typeof(MessageVariant0Created), \"created\")]", message, StringComparison.Ordinal);
         Assert.Contains("[JsonDerivedType(typeof(MessageVariant1Deleted), \"deleted\")]", message, StringComparison.Ordinal);
         Assert.DoesNotContain("InferClosedTypePolymorphism", message, StringComparison.Ordinal);
-        Assert.Contains("public closed class Message", message, StringComparison.Ordinal);
+        Assert.Contains("public abstract class Message", message, StringComparison.Ordinal);
         Assert.DoesNotContain(result.GeneratedSources, source => source.Contains("union Message(", StringComparison.Ordinal));
         var jsonContext = Assert.Single(result.GeneratedSources, source => source.Contains("JsonSourceGenerationOptions", StringComparison.Ordinal));
         Assert.DoesNotContain("InferClosedTypePolymorphism", jsonContext, StringComparison.Ordinal);
@@ -176,6 +176,41 @@ public sealed class JsonSchemaSourceGeneratorTests
         Assert.Contains("public sealed class MessageVariant0Created : Message", created, StringComparison.Ordinal);
         var deleted = Assert.Single(result.GeneratedSources, source => ContainsClassDeclaration(source, "MessageVariant1Deleted"));
         Assert.Contains("public sealed class MessageVariant1Deleted : Message", deleted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EmitsClosedPolymorphicHierarchyOnlyWhenExplicitlyConfigured()
+    {
+        const string schema = """
+            {
+              "$defs": {
+                "Message": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": { "kind": { "type": "string", "const": "created" }, "id": { "type": "string" } },
+                      "required": ["kind", "id"]
+                    },
+                    {
+                      "type": "object",
+                      "properties": { "kind": { "type": "string", "const": "deleted" }, "reason": { "type": "string" } },
+                      "required": ["kind", "reason"]
+                    }
+                  ]
+                }
+              }
+            }
+            """;
+
+        var result = RunGenerator(
+            schema,
+            "closed-tagged-union.schema.json",
+            generatorOptionsJson: """{ "generateJsonContext": true, "closedDiscriminators": ["Message"] }""",
+            useSystemTextJsonContext: true);
+
+        Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        var message = Assert.Single(result.GeneratedSources, source => ContainsClassDeclaration(source, "Message"));
+        Assert.Contains("public closed class Message", message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -518,7 +553,7 @@ public sealed class JsonSchemaSourceGeneratorTests
         var contentBlock = Assert.Single(result.GeneratedSources, source =>
             source.Contains("JsonPolymorphic(TypeDiscriminatorPropertyName = \"kind\")", StringComparison.Ordinal) &&
             source.Contains("class ContentBlock", StringComparison.Ordinal));
-        Assert.Contains("public closed class ContentBlock", contentBlock, StringComparison.Ordinal);
+        Assert.Contains("public abstract class ContentBlock", contentBlock, StringComparison.Ordinal);
         Assert.Contains("[JsonDerivedType(typeof(TextContent), \"text\")]", contentBlock, StringComparison.Ordinal);
         Assert.Contains("[JsonDerivedType(typeof(ImageContent), \"image\")]", contentBlock, StringComparison.Ordinal);
     }
@@ -845,6 +880,99 @@ public sealed class JsonSchemaSourceGeneratorTests
     }
 
     [Fact]
+    public void UsesMetadataMethodNamesWhenGeneratingTheMethodsClass()
+    {
+        var schemaPath = "methods.schema.json";
+        var driver = CreateDriver([
+            new TestAdditionalText(schemaPath, MinimalSchema),
+            new TestAdditionalText("methods.meta.json", """
+                {
+                  "agentMethods": { "agent_start": "agent/start" },
+                  "clientMethods": { "client_notify": "client/notify" }
+                }
+                """)]);
+
+        driver = driver.RunGeneratorsAndUpdateCompilation(CreateCompilation(), out _, out var diagnostics, TestContext.Current.CancellationToken);
+
+        Assert.Empty(diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        var methods = Assert.Single(driver.GetRunResult().Results
+            .SelectMany(result => result.GeneratedSources)
+            .Select(source => source.SourceText.ToString()),
+            source => source.Contains("internal static class Methods", StringComparison.Ordinal));
+        Assert.Contains("AgentStart = \"agent/start\"", methods, StringComparison.Ordinal);
+        Assert.Contains("ClientNotify = \"client/notify\"", methods, StringComparison.Ordinal);
+        Assert.DoesNotContain("AgentStart = \"agent_start\"", methods, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AppliesConfiguredSchemaTransformsAndSkipsTheSourceSchema()
+    {
+        const string targetSchema = """
+            {
+              "$schema": "https://json-schema.org/draft-07/schema#",
+              "type": "object",
+              "properties": {
+                "item": { "$ref": "source.schema.json" }
+              }
+            }
+            """;
+        const string sourceSchema = """
+            {
+              "$schema": "https://json-schema.org/draft-07/schema#",
+              "definitions": {
+                "Entry": { "type": "object", "properties": { "id": { "type": "string" } } }
+              },
+              "type": "object",
+              "properties": { "entry": { "$ref": "#/definitions/Entry" } }
+            }
+            """;
+        const string options = """
+            {
+              "schemaTransforms": [
+                {
+                  "source": "source.schema.json",
+                  "target": "target.schema.json",
+                  "sourceRootDefinition": "MergedSource",
+                  "targetRootDefinition": "MergedTarget",
+                  "rewriteDefinitionRefs": { "#/definitions/": "#/$defs/" },
+                  "rewriteRefs": { "source.schema.json": "#/$defs/MergedSource" }
+                }
+              ]
+            }
+            """;
+
+        var result = RunGeneratorWithAdditionalTexts([
+            new TestAdditionalText("source.schema.json", sourceSchema),
+            new TestAdditionalText("target.schema.json", targetSchema),
+            new TestAdditionalText("target.generator.json", options)]);
+
+        Assert.Empty(result.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+    }
+
+    [Fact]
+    public void WarnsAboutUnsupportedSchemaExtensions()
+    {
+        const string schema = """
+            {
+              "$defs": {
+                "Request": {
+                  "type": "object",
+                  "properties": {
+                    "value": { "type": "string", "x-deserialize-default-on-error": true }
+                  }
+                }
+              }
+            }
+            """;
+
+        var result = RunGeneratorWithAdditionalTexts([new TestAdditionalText("unsupported-extension.schema.json", schema)]);
+
+        var diagnostic = Assert.Single(result.Where(diagnostic => diagnostic.Id == "ACPGEN009"));
+        Assert.Equal(DiagnosticSeverity.Info, diagnostic.Severity);
+        Assert.Contains("x-deserialize-default-on-error", diagnostic.GetMessage(), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void RoutesSafeModelGraphsThroughGeneratedSerializerContext()
     {
         const string schema = """
@@ -1117,6 +1245,52 @@ public sealed class JsonSchemaSourceGeneratorTests
     }
 
     [Fact]
+    public void ReportsAndSkipsTaggedUnionBranchesWithRepeatedDiscriminatorValues()
+    {
+        const string schema = """
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$defs": {
+                "Notification": {
+                  "discriminator": { "propertyName": "kind" },
+                  "oneOf": [
+                    {
+                      "title": "First",
+                      "type": "object",
+                      "properties": {
+                        "kind": { "const": "shared" },
+                        "first": { "type": "string" }
+                      },
+                      "required": ["kind", "first"]
+                    },
+                    {
+                      "title": "Second",
+                      "type": "object",
+                      "properties": {
+                        "kind": { "const": "shared" },
+                        "second": { "type": "string" }
+                      },
+                      "required": ["kind", "second"]
+                    }
+                  ]
+                }
+              }
+            }
+            """;
+
+        var result = RunGenerator(schema, "repeated-discriminator-value.schema.json");
+
+        var diagnostic = Assert.Single(result.Diagnostics.Where(item => item.Id == "ACPGEN003"));
+        Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
+        Assert.Contains("Second", diagnostic.GetMessage(), StringComparison.Ordinal);
+        Assert.Contains("repeats the 'shared' discriminator value", diagnostic.GetMessage(), StringComparison.Ordinal);
+        var notification = Assert.Single(result.GeneratedSources, source =>
+            ContainsClassDeclaration(source, "Notification"));
+        Assert.Contains("[JsonDerivedType(typeof(NotificationFirstShared), \"shared\")]", notification, StringComparison.Ordinal);
+        Assert.DoesNotContain("NotificationSecondShared", string.Join('\n', result.GeneratedSources), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void IntentionallyUnconstrainedReferencesRemainJsonElements()
     {
         const string schema = """
@@ -1179,7 +1353,7 @@ public sealed class JsonSchemaSourceGeneratorTests
               "$defs": {
                 "TaskState": {
                   "type": "string",
-                  "enum": ["in-progress", "awaiting_input", "done"]
+                  "enum": ["in-progress", "awaiting_input", "done", ""]
                 },
                 "Task": {
                   "type": "object",
@@ -1197,10 +1371,61 @@ public sealed class JsonSchemaSourceGeneratorTests
         Assert.Contains("InProgress", enumSource, StringComparison.Ordinal);
         Assert.Contains("JsonStringEnumMemberName(\"in-progress\")", enumSource, StringComparison.Ordinal);
         Assert.Contains("JsonStringEnumMemberName(\"awaiting_input\")", enumSource, StringComparison.Ordinal);
+        Assert.Contains("Value3", enumSource, StringComparison.Ordinal);
+        Assert.Contains("JsonStringEnumMemberName(\"\")", enumSource, StringComparison.Ordinal);
         var task = Assert.Single(result.GeneratedSources.Where(source => ContainsClassDeclaration(source, "Task")));
         Assert.Contains("public required TaskState State { get; init; }", task, StringComparison.Ordinal);
         var jsonContext = Assert.Single(result.GeneratedSources.Where(source => source.Contains("JsonSourceGenerationOptions", StringComparison.Ordinal)));
         Assert.Contains("JsonSerializable(typeof(global::SvcSystems.AI.AgentClientProtocol.Generated.TaskState))", jsonContext, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DiscriminatorEnumHandlesUnknownAndNormalizedNameCollisions()
+    {
+        const string schema = """
+            {
+              "$schema": "https://json-schema.org/draft/2020-12/schema",
+              "$defs": {
+                "StateUpdate": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "sessionUpdate": { "type": "string", "const": "unknown" },
+                        "text": { "type": "string" }
+                      },
+                      "required": ["sessionUpdate", "text"]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "sessionUpdate": { "type": "string", "const": "Unknown" },
+                        "delta": { "type": "string" }
+                      },
+                      "required": ["sessionUpdate", "delta"]
+                    }
+                  ],
+                  "discriminator": { "propertyName": "sessionUpdate" }
+                }
+              }
+            }
+            """;
+
+        var result = RunGenerator(schema, "discriminator-enum-collision.schema.json");
+
+        Assert.Empty(result.Diagnostics.Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error));
+        var discriminator = Assert.Single(result.GeneratedSources, source =>
+            source.Contains("enum StateUpdateDiscriminator", StringComparison.Ordinal));
+        Assert.Contains("Unknown,", discriminator, StringComparison.Ordinal);
+        Assert.Contains("Unknown2", discriminator, StringComparison.Ordinal);
+        Assert.DoesNotContain("Unknown3", discriminator, StringComparison.Ordinal);
+        Assert.Equal(1, discriminator.Split(
+            "JsonStringEnumMemberName(\"unknown\")",
+            StringSplitOptions.None).Length - 1);
+        Assert.Contains("JsonStringEnumMemberName(\"unknown\")", discriminator, StringComparison.Ordinal);
+        Assert.Contains("JsonStringEnumMemberName(\"Unknown\")", discriminator, StringComparison.Ordinal);
+        Assert.DoesNotContain(result.GeneratedSources, source =>
+            source.Contains("class Discriminators", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -1499,7 +1724,7 @@ public sealed class JsonSchemaSourceGeneratorTests
         Assert.Contains("\"anyOf\"", multiSelectClassifier, StringComparison.Ordinal);
         var mcpServer = Assert.Single(result.GeneratedSources, source => ContainsClassDeclaration(source, "McpServer"));
         Assert.Contains("[JsonPolymorphic(TypeDiscriminatorPropertyName = \"type\")]", mcpServer, StringComparison.Ordinal);
-        Assert.Contains("public closed class McpServer", mcpServer, StringComparison.Ordinal);
+        Assert.Contains("public abstract class McpServer", mcpServer, StringComparison.Ordinal);
         Assert.Contains("[JsonDerivedType(typeof(McpServerHttp), \"http\")]", mcpServer, StringComparison.Ordinal);
         Assert.Contains("[JsonDerivedType(typeof(McpServerSse), \"sse\")]", mcpServer, StringComparison.Ordinal);
         Assert.Contains("[JsonDerivedType(typeof(McpServerStdio), \"stdio\")]", mcpServer, StringComparison.Ordinal);
@@ -1507,7 +1732,7 @@ public sealed class JsonSchemaSourceGeneratorTests
         var permissionOutcome = Assert.Single(result.GeneratedSources, source =>
             ContainsClassDeclaration(source, "RequestPermissionOutcome"));
         Assert.Contains("[JsonPolymorphic(TypeDiscriminatorPropertyName = \"outcome\")]", permissionOutcome, StringComparison.Ordinal);
-        Assert.Contains("public closed class RequestPermissionOutcome", permissionOutcome, StringComparison.Ordinal);
+        Assert.Contains("public abstract class RequestPermissionOutcome", permissionOutcome, StringComparison.Ordinal);
         Assert.Contains("[JsonDerivedType(typeof(RequestPermissionOutcomeVariant0Cancelled), \"cancelled\")]", permissionOutcome, StringComparison.Ordinal);
         Assert.Contains("[JsonDerivedType(typeof(SelectedPermissionOutcome), \"selected\")]", permissionOutcome, StringComparison.Ordinal);
         Assert.DoesNotContain("InferClosedTypePolymorphism", jsonContext, StringComparison.Ordinal);

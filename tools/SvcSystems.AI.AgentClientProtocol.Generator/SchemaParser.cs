@@ -38,7 +38,7 @@ internal static class SchemaParser
             }
             return new SchemaParseResult(errors.Count == 0 ? schema : null, errors);
         }
-        catch (Exception exception)
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or Microsoft.OpenApi.OpenApiException or FormatException or ArgumentException)
         {
             return new SchemaParseResult(null, [exception.Message]);
         }

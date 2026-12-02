@@ -1,5 +1,4 @@
-﻿using System.Collections.Immutable;
-using System.Text.Json.Nodes;
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.Text;
 
@@ -55,6 +54,11 @@ public sealed class SchemaGenerator : IIncrementalGenerator
         "Protocol metadata file '{0}' is invalid: {1}",
         "SchemaGenerator", DiagnosticSeverity.Error, isEnabledByDefault: true);
 
+    private static readonly DiagnosticDescriptor UnsupportedExtension = new(
+        "ACPGEN009", "JSON Schema extension is not supported by the generator",
+        "Schema uses extension '{0}', which the generator does not implement; values using it are processed with default JSON handling",
+        "SchemaGenerator", DiagnosticSeverity.Info, isEnabledByDefault: true);
+
     /// <summary>Registers schema, protocol metadata, and generator-options inputs for incremental code generation.</summary>
     /// <param name="context">The source generator initialization context.</param>
     public void Initialize(IncrementalGeneratorInitializationContext context)
@@ -80,79 +84,80 @@ public sealed class SchemaGenerator : IIncrementalGenerator
                 Schemas: combined.Left.Left,
                 Options: combined.Left.Right,
                 Metadata: combined.Right));
-        context.RegisterPreCompilationSourceOutput(inputs, GenerateModels);
-        context.RegisterSourceOutput(inputs, GenerateInfrastructure);
+        var generation = inputs.Select(static (value, _) =>
+        {
+            var sources = new List<(string HintName, string Text)>();
+            var diagnostics = new List<Diagnostic>();
+            GenerateSources(value, sources.Add, diagnostics.Add);
+            return (Sources: sources, Diagnostics: diagnostics);
+        });
+
+        context.RegisterPreCompilationSourceOutput(generation, static (context, result) =>
+        {
+            foreach (var (hintName, text) in result.Sources)
+                context.AddSource(hintName, CreateSourceText(text));
+        });
+        context.RegisterSourceOutput(generation, static (context, result) =>
+        {
+            foreach (var diagnostic in result.Diagnostics)
+                context.ReportDiagnostic(diagnostic);
+        });
     }
 
-    private static void GenerateModels(
-        PreCompilationSourceProductionContext context,
-        (ImmutableArray<SchemaInput> Schemas, ImmutableArray<GeneratorOptionsInput> Options, ImmutableArray<ProtocolMetadataInput> Metadata) inputs)
-    {
-        var generatedSources = new List<(MatchedSchema Input, GeneratedSource Source)>();
-        foreach (var input in MatchSchemas(null, inputs.Schemas, inputs.Options, inputs.Metadata))
-        {
-            var parseResult = SchemaParser.Parse(PrepareSchemaText(input.Schema, inputs.Schemas));
-            if (parseResult.Schema is null) continue;
-
-            var model = new SchemaModelBuilder(null, UnsupportedSchema, input.Options).Build(parseResult.Schema);
-            generatedSources.AddRange(ModelRenderer.RenderModels(model, input.Options).Select(source => (input, source)));
-        }
-
-        var duplicateHints = new HashSet<string>(
-            generatedSources.GroupBy(item => item.Source.HintName, StringComparer.Ordinal)
-                .Where(group => group.Count() > 1)
-                .Select(group => group.Key),
-            StringComparer.Ordinal);
-        foreach (var (input, source) in generatedSources)
-        {
-            context.AddSource(CreateHintName(input.Schema.PairKey, source.HintName, duplicateHints.Contains(source.HintName)),
-                CreateSourceText(source.Text));
-        }
-    }
-
-    private static void GenerateInfrastructure(
-        SourceProductionContext context,
-        (ImmutableArray<SchemaInput> Schemas, ImmutableArray<GeneratorOptionsInput> Options, ImmutableArray<ProtocolMetadataInput> Metadata) inputs)
+    private static void GenerateSources(
+        (ImmutableArray<SchemaInput> Schemas, ImmutableArray<GeneratorOptionsInput> Options, ImmutableArray<ProtocolMetadataInput> Metadata) inputs,
+        Action<(string HintName, string Text)> addSource,
+        Action<Diagnostic> reportDiagnostic)
     {
         if (inputs.Schemas.IsDefaultOrEmpty)
         {
-            context.ReportDiagnostic(Diagnostic.Create(MissingSchema, Location.None, SchemaSuffix));
+            reportDiagnostic(Diagnostic.Create(MissingSchema, Location.None, SchemaSuffix));
             return;
         }
 
-        var matchedPairs = MatchSchemas(context.ReportDiagnostic, inputs.Schemas, inputs.Options, inputs.Metadata).ToArray();
+        var matchedPairs = MatchSchemas(reportDiagnostic, inputs.Schemas, inputs.Options, inputs.Metadata).ToArray();
 
         // An options file is unmatched only when no schema shares its name prefix. When several options
         // files match one schema the pair is reported as a duplicate (ACPGEN005) and skipped, so those
         // options must not additionally be reported as unmatched.
         var schemaKeys = new HashSet<string>(
-            inputs.Schemas
-                .Where(schema => !IsRegistryAgentSchema(schema, inputs.Schemas))
-                .Select(schema => schema.PairKey),
+            inputs.Schemas.Select(schema => schema.PairKey),
             StringComparer.OrdinalIgnoreCase);
-
         foreach (var options in inputs.Options)
         {
             if (!schemaKeys.Contains(options.PairKey))
             {
-                context.ReportDiagnostic(Diagnostic.Create(UnmatchedOptions, Location.None, options.Path, SchemaSuffix));
+                reportDiagnostic(Diagnostic.Create(UnmatchedOptions, DiagnosticLocations.ForFile(options.Path), options.Path, SchemaSuffix));
             }
         }
 
         var generatedSources = new List<(MatchedSchema Input, GeneratedSource Source)>();
         foreach (var input in matchedPairs)
         {
-            var parseResult = SchemaParser.Parse(PrepareSchemaText(input.Schema, inputs.Schemas));
+            string text;
+            try
+            {
+                var transforms = input.Options.SchemaTransforms;
+                text = SchemaTransformApplier.Apply(input.Schema.Text, input.Schema.Path, inputs.Schemas, transforms);
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or System.Text.Json.JsonException)
+            {
+                reportDiagnostic(Diagnostic.Create(InvalidSchema, DiagnosticLocations.ForFile(input.Schema.Path), input.Schema.Path, exception.Message));
+                continue;
+            }
+
+            var parseResult = SchemaParser.Parse(text);
             if (parseResult.Schema is null)
             {
                 foreach (var error in parseResult.Errors)
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(InvalidSchema, Location.None, input.Schema.Path, error));
+                    reportDiagnostic(Diagnostic.Create(InvalidSchema, DiagnosticLocations.ForFile(input.Schema.Path), input.Schema.Path, error));
                 }
                 continue;
             }
 
-            var model = new SchemaModelBuilder(context.ReportDiagnostic, UnsupportedSchema, input.Options).Build(parseResult.Schema);
+            var model = new SchemaModelBuilder(reportDiagnostic, UnsupportedSchema, input.Options, UnsupportedExtension, input.Schema.Path).Build(parseResult.Schema);
+            generatedSources.AddRange(ModelRenderer.RenderModels(model, input.Options).Select(source => (input, source)));
             generatedSources.AddRange(ModelRenderer.RenderInfrastructure(model, input.Options, input.ProtocolMethods)
                 .Select(source => (input, source)));
         }
@@ -164,8 +169,8 @@ public sealed class SchemaGenerator : IIncrementalGenerator
             StringComparer.Ordinal);
         foreach (var (input, source) in generatedSources)
         {
-            context.AddSource(CreateHintName(input.Schema.PairKey, source.HintName, duplicateHints.Contains(source.HintName)),
-                CreateSourceText(source.Text));
+            addSource((CreateHintName(input.Schema.PairKey, source.HintName, duplicateHints.Contains(source.HintName)),
+                source.Text));
         }
     }
 
@@ -176,13 +181,28 @@ public sealed class SchemaGenerator : IIncrementalGenerator
         ImmutableArray<ProtocolMetadataInput> metadata)
     {
         // Sort by path so the emission/hint order does not depend on the AdditionalFiles enumeration order.
-        foreach (var schema in schemas.Where(schema => !IsRegistryAgentSchema(schema, schemas))
+        var transformSources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var option in options)
+        {
+            try
+            {
+                foreach (var transform in SchemaGeneratorOptions.Parse(option.Text).SchemaTransforms)
+                    transformSources.Add(transform.Source);
+            }
+            catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException)
+            {
+                // Invalid options are reported when the matching schema is processed.
+            }
+        }
+
+        foreach (var schema in schemas
+                     .Where(schema => !transformSources.Contains(Path.GetFileName(schema.Path)))
                      .OrderBy(schema => schema.Path, StringComparer.OrdinalIgnoreCase))
         {
             var matches = options.Where(option => string.Equals(option.PairKey, schema.PairKey, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (matches.Length > 1)
             {
-                reportDiagnostic?.Invoke(Diagnostic.Create(DuplicateOptions, Location.None, schema.Path));
+                reportDiagnostic?.Invoke(Diagnostic.Create(DuplicateOptions, DiagnosticLocations.ForFile(schema.Path), schema.Path));
                 continue;
             }
 
@@ -194,14 +214,14 @@ public sealed class SchemaGenerator : IIncrementalGenerator
             }
             catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException)
             {
-                reportDiagnostic?.Invoke(Diagnostic.Create(InvalidOptions, Location.None, optionsInput?.Path, exception.Message));
+                reportDiagnostic?.Invoke(Diagnostic.Create(InvalidOptions, DiagnosticLocations.ForFile(optionsInput?.Path), optionsInput?.Path, exception.Message));
                 parsedOptions = SchemaGeneratorOptions.Empty;
             }
 
             var metadataMatches = metadata.Where(item => string.Equals(item.PairKey, schema.PairKey, StringComparison.OrdinalIgnoreCase)).ToArray();
             if (metadataMatches.Length > 1)
             {
-                reportDiagnostic?.Invoke(Diagnostic.Create(DuplicateMetadata, Location.None, schema.Path, MetadataSuffix));
+                reportDiagnostic?.Invoke(Diagnostic.Create(DuplicateMetadata, DiagnosticLocations.ForFile(schema.Path), schema.Path, MetadataSuffix));
                 continue;
             }
 
@@ -215,7 +235,7 @@ public sealed class SchemaGenerator : IIncrementalGenerator
                 }
                 catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException)
                 {
-                    reportDiagnostic?.Invoke(Diagnostic.Create(InvalidMetadata, Location.None, metadataInput.Path, exception.Message));
+                    reportDiagnostic?.Invoke(Diagnostic.Create(InvalidMetadata, DiagnosticLocations.ForFile(metadataInput.Path), metadataInput.Path, exception.Message));
                 }
             }
 
@@ -278,94 +298,6 @@ public sealed class SchemaGenerator : IIncrementalGenerator
         return normalizedPath.Substring(0, normalizedPath.Length - suffix.Length);
     }
 
-    private static bool IsRegistryAgentSchema(SchemaInput schema, ImmutableArray<SchemaInput> schemas)
-    {
-        if (!Path.GetFileName(schema.Path).Equals("agent.schema.json", StringComparison.OrdinalIgnoreCase))
-        {
-            return false;
-        }
-
-        var schemaDirectory = Path.GetDirectoryName(schema.Path);
-        return schemas.Any(candidate =>
-            Path.GetFileName(candidate.Path).Equals("registry.schema.json", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(Path.GetDirectoryName(candidate.Path), schemaDirectory, StringComparison.OrdinalIgnoreCase));
-    }
-
-    private static string PrepareSchemaText(SchemaInput schema, ImmutableArray<SchemaInput> schemas)
-    {
-        if (!Path.GetFileName(schema.Path).Equals("registry.schema.json", StringComparison.OrdinalIgnoreCase))
-        {
-            return schema.Text;
-        }
-
-        var schemaDirectory = Path.GetDirectoryName(schema.Path);
-        var agentSchema = schemas.FirstOrDefault(candidate =>
-            Path.GetFileName(candidate.Path).Equals("agent.schema.json", StringComparison.OrdinalIgnoreCase) &&
-            string.Equals(Path.GetDirectoryName(candidate.Path), schemaDirectory, StringComparison.OrdinalIgnoreCase));
-        if (agentSchema is null)
-        {
-            return schema.Text;
-        }
-
-        var registryRoot = JsonNode.Parse(schema.Text)?.AsObject()
-            ?? throw new InvalidOperationException($"Registry schema '{schema.Path}' must have an object root.");
-        var agentRoot = JsonNode.Parse(agentSchema.Text)?.AsObject()
-            ?? throw new InvalidOperationException($"Agent schema '{agentSchema.Path}' must have an object root.");
-
-        // The agent schema is draft-07 and points at "#/definitions/...", but the merged document
-        // uses "$defs". Rewrite the references in the JSON tree instead of re-serializing the text.
-        RewriteDefinitionsRefs(agentRoot);
-        var defs = agentRoot["definitions"]?.DeepClone() as JsonObject ?? new JsonObject();
-
-        var agentDefinition = (JsonObject)agentRoot.DeepClone();
-        agentDefinition.Remove("$schema");
-        agentDefinition.Remove("$id");
-        agentDefinition.Remove("definitions");
-        defs["RegistryAgent"] = agentDefinition;
-
-        var registryDefinition = (JsonObject)registryRoot.DeepClone();
-        registryDefinition.Remove("$schema");
-        registryDefinition.Remove("$id");
-        registryDefinition.Remove("definitions");
-
-        if (registryDefinition["properties"]?["agents"]?["items"] is JsonObject agentItems &&
-            agentItems["$ref"]?.GetValue<string>() == "agent.schema.json")
-        {
-            agentItems["$ref"] = "#/$defs/RegistryAgent";
-        }
-        defs["RegistryIndex"] = registryDefinition;
-
-        var mergedSchema = new JsonObject
-        {
-            ["$schema"] = "https://json-schema.org/draft/2020-12/schema",
-            ["$defs"] = defs
-        };
-        return mergedSchema.ToJsonString();
-    }
-
-    /// <summary>Rewrites draft-07 <c>#/definitions/...</c> references to <c>#/$defs/...</c> in place.</summary>
-    private static void RewriteDefinitionsRefs(JsonNode? node)
-    {
-        const string prefix = "#/definitions/";
-
-        switch (node)
-        {
-            case JsonObject obj:
-                if (obj["$ref"] is JsonValue referenceValue &&
-                    referenceValue.TryGetValue<string>(out var reference) &&
-                    reference.StartsWith(prefix, StringComparison.Ordinal))
-                {
-                    obj["$ref"] = "#/$defs/" + reference.Substring(prefix.Length);
-                }
-                // Materialize the properties so assigning above cannot invalidate the enumeration.
-                foreach (var property in obj.ToArray()) RewriteDefinitionsRefs(property.Value);
-                break;
-            case JsonArray array:
-                foreach (var item in array.ToArray()) RewriteDefinitionsRefs(item);
-                break;
-        }
-    }
-
     private static bool IsSchemaPath(string path) =>
         path.EndsWith(SchemaSuffix, StringComparison.OrdinalIgnoreCase) ||
         Path.GetFileName(path).Equals(UpstreamSchemaFileName, StringComparison.OrdinalIgnoreCase);
@@ -383,16 +315,6 @@ public sealed class SchemaGenerator : IIncrementalGenerator
         Path.GetFileName(path).Equals(UpstreamMetadataFileName, StringComparison.OrdinalIgnoreCase)
             ? GetPairKey(path, UpstreamMetadataFileName) + "schema"
             : GetPairKey(path, MetadataSuffix);
-
-    private sealed class SchemaInput(string path, string pairKey, string? text)
-    {
-        public string Path { get; } = path;
-        public string PairKey { get; } = pairKey;
-        public string Text { get; } = text ?? string.Empty;
-
-        public static SchemaInput Create(AdditionalText file, System.Threading.CancellationToken cancellationToken) =>
-            new(file.Path, GetSchemaPairKey(file.Path), file.GetText(cancellationToken)?.ToString());
-    }
 
     private sealed class GeneratorOptionsInput(string path, string pairKey, string? text)
     {

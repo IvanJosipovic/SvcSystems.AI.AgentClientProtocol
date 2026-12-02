@@ -27,20 +27,28 @@ internal sealed class ClassModel(
     string? baseType = null,
     string? discriminatorName = null,
     IReadOnlyList<DiscriminatorCase>? discriminatorCases = null,
-    bool hasExtensionData = false) : TypeModel(name)
+    bool hasExtensionData = false,
+    bool isClosed = false) : TypeModel(name)
 {
     public IReadOnlyList<PropertyModel> Properties { get; } = properties;
     public string? BaseType { get; } = baseType;
     public string? DiscriminatorName { get; } = discriminatorName;
     public IReadOnlyList<DiscriminatorCase> DiscriminatorCases { get; } = discriminatorCases ?? [];
+    public bool IsClosed { get; } = isClosed;
     public bool HasExtensionData { get; private set; } = hasExtensionData;
 
     public void EnableExtensionData() => HasExtensionData = true;
 }
 
-internal sealed class EnumModel(string name, IReadOnlyList<string> values) : TypeModel(name)
+internal sealed class EnumModel(string name, IReadOnlyList<EnumMemberModel> values) : TypeModel(name)
 {
-    public IReadOnlyList<string> Values { get; } = values;
+    public IReadOnlyList<EnumMemberModel> Values { get; } = values;
+}
+
+internal sealed class EnumMemberModel(string wireValue, string memberName)
+{
+    public string WireValue { get; } = wireValue;
+    public string MemberName { get; } = memberName;
 }
 
 internal sealed class DictionaryModel(string name, string keyType, string valueType) : TypeModel(name)
