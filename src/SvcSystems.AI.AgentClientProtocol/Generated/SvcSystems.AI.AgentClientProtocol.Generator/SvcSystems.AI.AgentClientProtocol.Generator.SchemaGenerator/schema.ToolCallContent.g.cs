@@ -16,4 +16,4 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// See protocol docs: [Content](https://agentclientprotocol.com/protocol/v1/tool-calls#content)
 /// </summary>
 [JsonUnion]
-public union ToolCallContent(Content, Diff, Terminal, ToolCallContentUnknown);
+public union ToolCallContent(Content, Diff, Terminal, SessionReference, ToolCallContentUnknown);

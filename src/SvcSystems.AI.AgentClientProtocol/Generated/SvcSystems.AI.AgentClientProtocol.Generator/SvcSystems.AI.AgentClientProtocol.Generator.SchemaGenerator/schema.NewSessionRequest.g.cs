@@ -23,7 +23,7 @@ public sealed partial class NewSessionRequest
     public required string Cwd { get; init; }
 
     /// <summary>
-    /// Additional workspace roots for this session. Each path must be absolute.
+    /// Additional workspace roots for this session. Each path MUST be absolute.
     /// 
     /// These expand the session's filesystem scope without changing `cwd`, which
     /// remains the base for relative paths. When omitted or empty, no

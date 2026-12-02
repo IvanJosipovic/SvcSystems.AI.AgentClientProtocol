@@ -16,7 +16,7 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// extensions. Unknown values that do not begin with `_` are reserved for
 /// future ACP variants.
 /// 
-/// Clients that do not understand this property schema type should preserve
+/// Clients that do not understand this property schema type SHOULD preserve
 /// the raw schema when storing, replaying, proxying, or forwarding
 /// elicitation requests. They MUST NOT render it as a known input control.
 /// </summary>

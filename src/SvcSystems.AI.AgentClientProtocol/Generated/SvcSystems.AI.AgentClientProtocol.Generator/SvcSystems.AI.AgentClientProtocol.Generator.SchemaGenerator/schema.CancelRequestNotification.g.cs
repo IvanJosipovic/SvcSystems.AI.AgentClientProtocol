@@ -12,7 +12,7 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// <summary>
 /// Notification to cancel an ongoing request.
 /// 
-/// See protocol docs: [Cancellation](https://agentclientprotocol.com/protocol/v1/cancellation)
+/// See protocol docs: [Request Cancellation](https://agentclientprotocol.com/protocol/v1/cancellation)
 /// </summary>
 public sealed partial class CancelRequestNotification
 {

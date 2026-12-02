@@ -32,7 +32,7 @@ public sealed partial class ElicitationSchema
     public string? Title { get; init; }
 
     /// <summary>
-    /// Property definitions (must be primitive types).
+    /// Property definitions (MUST be primitive types).
     /// </summary>
     [JsonPropertyName("properties")]
     public Dictionary<string, ElicitationPropertySchema>? Properties { get; init; }

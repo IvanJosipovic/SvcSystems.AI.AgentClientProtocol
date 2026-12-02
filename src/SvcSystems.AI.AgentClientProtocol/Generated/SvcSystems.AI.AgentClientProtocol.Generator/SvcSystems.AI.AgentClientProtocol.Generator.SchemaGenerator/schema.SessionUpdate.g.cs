@@ -15,4 +15,4 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// See protocol docs: [Agent Reports Output](https://agentclientprotocol.com/protocol/v1/prompt-turn#3-agent-reports-output)
 /// </summary>
 [JsonUnion]
-public union SessionUpdate(SessionUpdateVariant0UserMessageChunk, SessionUpdateVariant1AgentMessageChunk, SessionUpdateVariant2AgentThoughtChunk, ToolCall, ToolCallUpdate, Plan, AvailableCommandsUpdate, CurrentModeUpdate, ConfigOptionUpdate, SessionInfoUpdate, UsageUpdate, Notice, CompactionUpdate, CompactionSummaryChunk, SessionUpdateUnknown);
+public union SessionUpdate(SessionUpdateVariant0UserMessageChunk, SessionUpdateVariant1AgentMessageChunk, SessionUpdateVariant2AgentThoughtChunk, ToolCall, ToolCallUpdate, Plan, PlanUpdate, PlanRemoved, AvailableCommandsUpdate, CurrentModeUpdate, ConfigOptionUpdate, SessionInfoUpdate, UsageUpdate, Notice, CompactionUpdate, CompactionSummaryChunk, SubagentUpdate, SessionMessage, SessionMessageChunk, SessionUpdateUnknown);

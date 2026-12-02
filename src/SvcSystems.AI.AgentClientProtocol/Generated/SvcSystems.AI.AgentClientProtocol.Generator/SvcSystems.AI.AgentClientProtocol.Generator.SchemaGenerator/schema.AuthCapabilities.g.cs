@@ -21,9 +21,9 @@ public sealed partial class AuthCapabilities
     /// <summary>
     /// Whether the client supports `terminal` authentication methods.
     /// 
-    /// The client should set this to `true` only when it can reproduce the
+    /// The client SHOULD set this to `true` only when it can reproduce the
     /// configured agent invocation in an interactive terminal. When `true`, the
-    /// agent may include `terminal` entries in its authentication methods.
+    /// agent MAY include `terminal` entries in its authentication methods.
     /// </summary>
     [JsonPropertyName("terminal")]
     public bool? Terminal { get; init; }

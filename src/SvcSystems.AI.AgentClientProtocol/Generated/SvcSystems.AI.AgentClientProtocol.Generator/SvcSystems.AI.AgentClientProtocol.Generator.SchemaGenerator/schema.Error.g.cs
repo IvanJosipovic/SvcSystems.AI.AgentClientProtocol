@@ -21,14 +21,14 @@ public sealed partial class Error
 {
     /// <summary>
     /// A number indicating the error type that occurred.
-    /// This must be an integer as defined in the JSON-RPC specification.
+    /// This MUST be an integer as defined in the JSON-RPC specification.
     /// </summary>
     [JsonPropertyName("code")]
     public required int Code { get; init; }
 
     /// <summary>
     /// A string providing a short description of the error.
-    /// The message should be limited to a concise single sentence.
+    /// The message SHOULD be limited to a concise single sentence.
     /// </summary>
     [JsonPropertyName("message")]
     public required string Message { get; init; }

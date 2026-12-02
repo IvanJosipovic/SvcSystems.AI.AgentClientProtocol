@@ -16,7 +16,7 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// extensions. Unknown values that do not begin with `_` are reserved for
 /// future ACP variants.
 /// 
-/// Clients that do not understand this mode should preserve the raw payload
+/// Clients that do not understand this mode SHOULD preserve the raw payload
 /// when storing, replaying, proxying, or forwarding elicitation requests.
 /// They MUST NOT render it as a known elicitation mode.
 /// </summary>
