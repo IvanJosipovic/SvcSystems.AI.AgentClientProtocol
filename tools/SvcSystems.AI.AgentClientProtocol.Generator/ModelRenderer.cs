@@ -1,4 +1,4 @@
-﻿using System.Text;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -56,8 +56,6 @@ internal static class ModelRenderer
             var methods = protocolMethods ?? model.Methods.Select(method => (method.Name, method.Name)).ToArray();
             sources.Add(new GeneratedSource("Protocol.Methods.g.cs", RenderMethods(methods, options.ModelNamespace)));
         }
-        if (model.Types.OfType<EnumModel>().Any(type => type.Name.EndsWith("Discriminator", StringComparison.Ordinal)))
-            sources.Add(new GeneratedSource("Protocol.Discriminators.g.cs", RenderDiscriminators(model, options.ModelNamespace, modelNamespaces)));
         return sources;
     }
 
@@ -158,31 +156,6 @@ internal static class ModelRenderer
         }
     }
 
-    private static string RenderDiscriminators(SchemaModel model, string modelNamespace, IReadOnlyList<string> namespaces)
-    {
-        var code = new StringBuilder(GeneratedHeaderText());
-        AppendNamespaceUsings(code, namespaces, modelNamespace);
-        code.Append("namespace ").Append(modelNamespace).AppendLine(";")
-            .AppendLine()
-            .AppendLine("internal static class Discriminators")
-            .AppendLine("{");
-        foreach (var discriminator in model.Types.OfType<EnumModel>().Where(type => type.Name.EndsWith("Discriminator", StringComparison.Ordinal)))
-        {
-            var memberNames = ResolveMemberNames(discriminator.Values);
-            code.Append("    internal static ").Append(discriminator.Name).Append(" Parse").Append(discriminator.Name).AppendLine("(string? value) => value switch")
-                .AppendLine("    {");
-            for (var index = 1; index < discriminator.Values.Count; index++)
-            {
-                code.Append("        ").Append(SymbolDisplay.FormatLiteral(discriminator.Values[index], true)).Append(" => ")
-                    .Append(discriminator.Name).Append('.').Append(memberNames[index]).AppendLine(",");
-            }
-            code.Append("        _ => ").Append(discriminator.Name).Append('.').Append(memberNames[0]).AppendLine()
-                .AppendLine("    };");
-        }
-        code.AppendLine("}");
-        return code.ToString();
-    }
-
     private static string RenderMethods(IEnumerable<(string Name, string Value)> methods, string modelNamespace)
     {
         var code = new StringBuilder(GeneratedHeaderText())
@@ -191,12 +164,16 @@ internal static class ModelRenderer
             .AppendLine("internal static class Methods")
             .AppendLine("{");
         var emittedMethods = new HashSet<string>(StringComparer.Ordinal);
+        var usedNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (var method in methods)
         {
             if (!emittedMethods.Add(method.Value)) continue;
 
-            var identifier = Identifier(Pascal(method.Name));
-            code.Append("    internal const string ").Append(identifier).Append(" = ").Append(SymbolDisplay.FormatLiteral(method.Value, true)).AppendLine(";");
+            var baseName = NamingPolicy.Identifier(NamingPolicy.Pascal(method.Name));
+            var identifier = baseName;
+            var suffix = 2;
+            while (!usedNames.Add(identifier)) identifier = baseName + suffix++;
+            code.Append("    internal const string ").Append(identifier).Append(" = ").Append(NamingPolicy.Literal(method.Value)).AppendLine(";");
         }
         code.AppendLine("}");
         return code.ToString();
@@ -204,7 +181,7 @@ internal static class ModelRenderer
 
     private static string RenderType(TypeModel type, string modelNamespace, IReadOnlyList<string> namespaces, SchemaModel schemaModel, SchemaGeneratorOptions options)
     {
-            if (type is UnionModel union) return RenderUnion(union, modelNamespace, namespaces, schemaModel, options);
+        if (type is UnionModel union) return RenderUnion(union, modelNamespace, namespaces, schemaModel, options);
 
         var member = type switch
         {
@@ -245,7 +222,7 @@ internal static class ModelRenderer
             .AddModifiers(SyntaxFactory.Token(model.IsInternal ? SyntaxKind.InternalKeyword : SyntaxKind.PublicKeyword))
             .AddModifiers(SyntaxFactory.Token(SyntaxKind.SealedKeyword), SyntaxFactory.Token(SyntaxKind.PartialKeyword))
             .AddBaseListTypes(SyntaxFactory.SimpleBaseType(
-                SyntaxFactory.ParseTypeName($"Dictionary<{model.KeyType}, {model.ValueType}>")));
+                ParseTypeName($"Dictionary<{model.KeyType}, {model.ValueType}>")));
         return declaration.WithLeadingTrivia(SummaryTrivia(model.Description));
     }
 
@@ -256,7 +233,7 @@ internal static class ModelRenderer
 
         if (model.DiscriminatorName is not null)
         {
-            var isClosedHierarchy = options.GenerateJsonContext && model.DiscriminatorCases.Count > 0;
+            var isClosedHierarchy = options.GenerateJsonContext && model.IsClosed;
             declaration = declaration.AddModifiers(SyntaxFactory.Token(
                 isClosedHierarchy ? SyntaxKind.ClosedKeyword : SyntaxKind.AbstractKeyword));
             declaration = declaration.AddAttributeLists(AttributeList(
@@ -273,7 +250,7 @@ internal static class ModelRenderer
         else if (model.BaseType is not null)
         {
             declaration = declaration.AddModifiers(SyntaxFactory.Token(SyntaxKind.SealedKeyword))
-                .AddBaseListTypes(SyntaxFactory.SimpleBaseType(SyntaxFactory.ParseTypeName(model.BaseType)));
+                .AddBaseListTypes(SyntaxFactory.SimpleBaseType(ParseTypeName(model.BaseType)));
         }
         else
         {
@@ -288,7 +265,7 @@ internal static class ModelRenderer
         if (model.HasExtensionData)
         {
             var extensionProperty = SyntaxFactory.PropertyDeclaration(
-                    SyntaxFactory.ParseTypeName("Dictionary<string, JsonElement>?"),
+                    ParseTypeName("Dictionary<string, JsonElement>?"),
                     "ExtensionData")
                 .AddModifiers(SyntaxFactory.Token(SyntaxKind.PublicKeyword))
                 .WithAttributeLists(SyntaxFactory.SingletonList(AttributeList("JsonExtensionData")))
@@ -303,7 +280,7 @@ internal static class ModelRenderer
         var accessorList = HasCollectionNullDefault(model)
             ? DefaultOnNullAccessors(model.TypeName)
             : InitAccessors();
-        var property = SyntaxFactory.PropertyDeclaration(SyntaxFactory.ParseTypeName(model.TypeName), model.Identifier)
+        var property = SyntaxFactory.PropertyDeclaration(ParseTypeName(model.TypeName), model.Identifier)
             .AddModifiers(SyntaxFactory.Token(SyntaxKind.PublicKeyword))
             .WithAccessorList(accessorList)
             .WithAttributeLists(SyntaxFactory.SingletonList(AttributeList("JsonPropertyName", StringArgument(model.WireName))));
@@ -347,30 +324,13 @@ internal static class ModelRenderer
             .AddModifiers(SyntaxFactory.Token(model.IsInternal ? SyntaxKind.InternalKeyword : SyntaxKind.PublicKeyword))
             .AddAttributeLists(AttributeList("JsonConverter", TypeOfArgument("JsonStringEnumConverter<" + model.Name + ">")));
 
-        var memberNames = ResolveMemberNames(model.Values);
-        for (var index = 0; index < model.Values.Count; index++)
+        foreach (var value in model.Values)
         {
-            var member = SyntaxFactory.EnumMemberDeclaration(memberNames[index])
-                .AddAttributeLists(AttributeList("JsonStringEnumMemberName", StringArgument(model.Values[index])));
+            var member = SyntaxFactory.EnumMemberDeclaration(value.MemberName)
+                .AddAttributeLists(AttributeList("JsonStringEnumMemberName", StringArgument(value.WireValue)));
             declaration = declaration.AddMembers(member);
         }
         return declaration.WithLeadingTrivia(SummaryTrivia(model.Description));
-    }
-
-    private static IReadOnlyList<string> ResolveMemberNames(IReadOnlyList<string> values)
-    {
-        var usedNames = new HashSet<string>(StringComparer.Ordinal);
-        var names = new List<string>(values.Count);
-        for (var index = 0; index < values.Count; index++)
-        {
-            var pascalName = Pascal(values[index]);
-            var baseName = string.IsNullOrEmpty(pascalName) ? "Value" + index : Identifier(pascalName);
-            var name = baseName;
-            var suffix = 2;
-            while (!usedNames.Add(name)) name = baseName + suffix++;
-            names.Add(name);
-        }
-        return names;
     }
 
     private static string RenderUnion(UnionModel model, string modelNamespace, IReadOnlyList<string> namespaces, SchemaModel schemaModel, SchemaGeneratorOptions options)
@@ -413,7 +373,7 @@ internal static class ModelRenderer
     private static AccessorListSyntax DefaultOnNullAccessors(string typeName)
     {
         var collectionType = typeName.TrimEnd('?');
-        var defaultValue = SyntaxFactory.ObjectCreationExpression(SyntaxFactory.ParseTypeName(collectionType))
+        var defaultValue = SyntaxFactory.ObjectCreationExpression(ParseTypeName(collectionType))
             .WithArgumentList(SyntaxFactory.ArgumentList());
         var valueOrDefault = SyntaxFactory.ConditionalExpression(
             SyntaxFactory.IsPatternExpression(
@@ -451,7 +411,15 @@ internal static class ModelRenderer
         SyntaxFactory.AttributeArgument(SyntaxFactory.NameEquals(name), null, expression);
 
     private static AttributeArgumentSyntax TypeOfArgument(string typeName) =>
-        SyntaxFactory.AttributeArgument(SyntaxFactory.TypeOfExpression(SyntaxFactory.ParseTypeName(typeName)));
+        SyntaxFactory.AttributeArgument(SyntaxFactory.TypeOfExpression(ParseTypeName(typeName)));
+
+    private static TypeSyntax ParseTypeName(string typeName)
+    {
+        var syntax = SyntaxFactory.ParseTypeName(typeName);
+        if (syntax.ContainsDiagnostics)
+            throw new InvalidOperationException($"Generated type name '{typeName}' is not a valid C# type.");
+        return syntax;
+    }
 
     private static string GeneratedHeaderText() => "// <auto-generated />\n#pragma warning disable CS1591\n#nullable enable\n";
 
@@ -481,12 +449,4 @@ internal static class ModelRenderer
         .Replace("<", "&lt;")
         .Replace(">", "&gt;");
 
-    private static string Pascal(string value) => string.Concat(value.Split(new[] { '_', '-', '.', ' ', '/' }, StringSplitOptions.RemoveEmptyEntries).Select(part => char.ToUpperInvariant(part[0]) + part.Substring(1)));
-
-    private static string Identifier(string value)
-    {
-        var identifier = new string(value.Select(character => char.IsLetterOrDigit(character) || character == '_' ? character : '_').ToArray());
-        if (identifier.Length == 0 || !char.IsLetter(identifier[0]) && identifier[0] != '_') identifier = "_" + identifier;
-        return identifier;
-    }
 }

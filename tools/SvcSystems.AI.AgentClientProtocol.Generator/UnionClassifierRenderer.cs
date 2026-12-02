@@ -1,5 +1,4 @@
 using System.Text;
-using Microsoft.CodeAnalysis.CSharp;
 
 namespace SvcSystems.AI.AgentClientProtocol.Generator;
 
@@ -9,7 +8,7 @@ internal static class UnionClassifierRenderer
 
     public static string FactoryName(SchemaModel model, SchemaGeneratorOptions options)
     {
-        var candidate = Identifier(options.JsonContextName + "UnionClassifierFactory");
+        var candidate = NamingPolicy.Identifier(options.JsonContextName + "UnionClassifierFactory");
         while (model.Types.Any(type => type.Name == candidate)) candidate += "_";
         return candidate;
     }
@@ -295,12 +294,12 @@ internal static class UnionClassifierRenderer
             .Append("            new Type[] { ").Append(string.Join(", ", floatingPointCases.Select(TypeOf))).AppendLine(" },")
             .Append("            new Type[] { ").Append(string.Join(", ", listCases.Select(TypeOf))).AppendLine(" },")
             .Append("            ").Append(allCasesAreLists ? "true" : "false").AppendLine(",")
-            .Append("            ").Append(discriminatorProperty is null ? "null" : Literal(discriminatorProperty)).AppendLine(",")
+            .Append("            ").Append(discriminatorProperty is null ? "null" : NamingPolicy.Literal(discriminatorProperty)).AppendLine(",")
             .AppendLine("            new Dictionary<string, Type>(StringComparer.Ordinal)")
             .AppendLine("            {");
         foreach (var item in discriminatorCases)
         {
-            code.Append("                [").Append(Literal(item.Value)).Append("] = ").Append(TypeOf(item.TypeName)).AppendLine(",");
+            code.Append("                [").Append(NamingPolicy.Literal(item.Value)).Append("] = ").Append(TypeOf(item.TypeName)).AppendLine(",");
         }
         code.AppendLine("            },")
             .Append("            ").Append(tagFallback is null ? "null" : TypeOf(tagFallback.TypeName)).AppendLine(",")
@@ -316,17 +315,15 @@ internal static class UnionClassifierRenderer
         {
             code.Append("                new(")
                 .Append(TypeOf(caseModel.TypeName)).Append(", new string[] { ")
-                .Append(string.Join(", ", caseModel.RequiredProperties.Select(Literal)))
+                .Append(string.Join(", ", caseModel.RequiredProperties.Select(NamingPolicy.Literal)))
                 .Append(" }, new string[] { ")
-                .Append(string.Join(", ", caseModel.UniqueProperties.Select(Literal)))
+                .Append(string.Join(", ", caseModel.UniqueProperties.Select(NamingPolicy.Literal)))
                 .AppendLine(" }),");
         }
         code.AppendLine("            }),");
     }
 
     private static string TypeOf(string typeName) => "typeof(" + typeName + ")";
-
-    private static string Literal(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
 
     private static bool IsNumericType(string typeName) =>
         typeName is "int" or "uint" or "long" or "ulong" or "double" or "float";
@@ -340,10 +337,4 @@ internal static class UnionClassifierRenderer
     private static int GetNumericWidth(string typeName) =>
         typeName is "int" or "uint" or "float" ? 32 : 64;
 
-    private static string Identifier(string value)
-    {
-        var result = new string(value.Select(character => char.IsLetterOrDigit(character) || character == '_' ? character : '_').ToArray());
-        if (result.Length == 0 || !char.IsLetter(result[0]) && result[0] != '_') result = "_" + result;
-        return result;
-    }
 }
