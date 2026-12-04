@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Diagnostics;
+using System.Text;
 using SvcSystems.AI.AgentClientProtocol.Transport;
 using Xunit;
 
@@ -71,6 +72,89 @@ public sealed class TransportBufferingTests
         Assert.True(session.Publish(new CurrentModeUpdate { CurrentModeId = "first" }));
         Assert.False(session.Publish(new CurrentModeUpdate { CurrentModeId = "second" }));
         Assert.False(session.Publish(new CurrentModeUpdate { CurrentModeId = "third" }));
+    }
+
+    [Fact]
+    public void ProcessEnvironmentCanClearInheritedValuesAndApplyAnAllowlist()
+    {
+        var startInfo = new ProcessStartInfo();
+        startInfo.Environment["ACP_TEST_INHERITED"] = "inherited";
+        startInfo.Environment["ACP_TEST_OVERRIDE"] = "inherited";
+
+        ProcessEnvironment.Apply(
+            startInfo,
+            inheritEnvironment: false,
+            environment: new Dictionary<string, string?>
+            {
+                ["ACP_TEST_OVERRIDE"] = "explicit",
+                ["ACP_TEST_REMOVED"] = null,
+            });
+
+        Assert.False(startInfo.Environment.ContainsKey("ACP_TEST_INHERITED"));
+        Assert.Equal("explicit", startInfo.Environment["ACP_TEST_OVERRIDE"]);
+        Assert.False(startInfo.Environment.ContainsKey("ACP_TEST_REMOVED"));
+    }
+
+    [Fact]
+    public void ProcessEnvironmentPreservesInheritedValuesWhenEnabled()
+    {
+        var startInfo = new ProcessStartInfo();
+        startInfo.Environment["ACP_TEST_INHERITED"] = "inherited";
+        startInfo.Environment["ACP_TEST_OVERRIDE"] = "inherited";
+
+        ProcessEnvironment.Apply(
+            startInfo,
+            inheritEnvironment: true,
+            environment: new Dictionary<string, string?>
+            {
+                ["ACP_TEST_OVERRIDE"] = "explicit",
+            });
+
+        Assert.Equal("inherited", startInfo.Environment["ACP_TEST_INHERITED"]);
+        Assert.Equal("explicit", startInfo.Environment["ACP_TEST_OVERRIDE"]);
+    }
+
+    [Fact(DisableParallelization = true)]
+    public async Task StdioTransportCanLaunchWithOnlyExplicitEnvironment()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Assert.Skip("This process-environment test uses the Windows command interpreter.");
+            return;
+        }
+
+        const string variableName = "ACP_TEST_PROCESS_ENVIRONMENT_SENTINEL";
+        var originalValue = Environment.GetEnvironmentVariable(variableName);
+        Environment.SetEnvironmentVariable(variableName, "must-not-be-inherited");
+
+        try
+        {
+            var commandInterpreter = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.System),
+                "cmd.exe");
+            var processOptions = new ProcessOptions
+            {
+                FileName = commandInterpreter,
+                Arguments = ["/d", "/c", $"if defined {variableName} (echo inherited) else (echo absent)"],
+                InheritEnvironment = false,
+                Environment = new Dictionary<string, string?>
+                {
+                    ["SystemRoot"] = Environment.GetEnvironmentVariable("SystemRoot"),
+                },
+            };
+            await using var transport = await StdioTransport.StartAsync(
+                processOptions,
+                TestContext.Current.CancellationToken);
+            await using var frames = transport.ReceiveAsync(TestContext.Current.CancellationToken)
+                .GetAsyncEnumerator(TestContext.Current.CancellationToken);
+
+            Assert.True(await frames.MoveNextAsync());
+            Assert.Equal("absent", Encoding.UTF8.GetString(frames.Current.Span));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(variableName, originalValue);
+        }
     }
 
     [Fact]

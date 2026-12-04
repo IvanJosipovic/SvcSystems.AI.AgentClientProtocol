@@ -26,7 +26,37 @@ public sealed class RegistryAgentLauncherTests
         var process = await launcher.BuildProcessOptionsAsync(agent, cancellationToken: TestContext.Current.CancellationToken);
 
         Assert.Equal("fake-npx", process.FileName);
+        Assert.True(process.InheritEnvironment);
         Assert.Equal(["--yes", "@scope/agent@1.2.3", "--acp", "two words"], process.Arguments);
+        Assert.Equal("test", process.Environment["AGENT_MODE"]);
+    }
+
+    [Fact]
+    public async Task DisablesEnvironmentInheritanceForRegistryAgentProcess()
+    {
+        var agent = CreateAgent("npm-agent", "1.2.3", npx: new PackageDistribution
+        {
+            Package = "@scope/agent@1.2.3",
+            Env = new Dictionary<string, string> { ["AGENT_MODE"] = "test" },
+        });
+        var launcherEnvironment = new Dictionary<string, string?>
+        {
+            ["PATH"] = "explicit-path",
+            ["HOST_SETTING"] = "allowed",
+        };
+        using var launcher = CreateLauncher(
+            (_, _) => Task.FromResult<string?>("fake-npx"),
+            new RegistryAgentLauncherOptions
+            {
+                InheritEnvironment = false,
+                Environment = launcherEnvironment,
+            });
+
+        var process = await launcher.BuildProcessOptionsAsync(agent, cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.False(process.InheritEnvironment);
+        Assert.Equal("explicit-path", process.Environment["PATH"]);
+        Assert.Equal("allowed", process.Environment["HOST_SETTING"]);
         Assert.Equal("test", process.Environment["AGENT_MODE"]);
     }
 
@@ -441,6 +471,8 @@ public sealed class RegistryAgentLauncherTests
         {
             AgentsDirectory = options?.AgentsDirectory ?? Path.Combine(Path.GetTempPath(), $"acp-agents-{Guid.NewGuid():N}"),
             ReleaseChannel = options?.ReleaseChannel ?? RegistryAgentReleaseChannel.Stable,
+            InheritEnvironment = options?.InheritEnvironment ?? true,
+            Environment = options?.Environment ?? new Dictionary<string, string?>(),
             RequireChecksum = options?.RequireChecksum ?? false,
         }, findCommand);
 

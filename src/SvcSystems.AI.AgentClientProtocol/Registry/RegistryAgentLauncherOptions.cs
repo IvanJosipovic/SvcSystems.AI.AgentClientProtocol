@@ -13,6 +13,23 @@ public sealed class RegistryAgentLauncherOptions
     public RegistryAgentReleaseChannel ReleaseChannel { get; init; } = RegistryAgentReleaseChannel.Stable;
 
     /// <summary>
+    /// Gets or sets whether package-manager probes, archive tools, and launched agents inherit the host
+    /// environment. Defaults to <see langword="true"/> for compatibility.
+    /// </summary>
+    public bool InheritEnvironment { get; init; } = true;
+
+    /// <summary>
+    /// Gets or sets environment variables explicitly passed to package-manager probes, archive tools,
+    /// and returned agent options. Registry distribution variables are added to the agent options.
+    /// </summary>
+    /// <remarks>
+    /// When environment inheritance is disabled, include any required command lookup and runtime values,
+    /// such as <c>PATH</c>, explicitly.
+    /// </remarks>
+    public IReadOnlyDictionary<string, string?> Environment { get; init; } =
+        new Dictionary<string, string?>();
+
+    /// <summary>
     /// Gets or sets whether a binary archive without a published SHA-256 checksum is rejected.
     /// Defaults to <see langword="false"/>, which keeps registries that publish no checksum working.
     /// </summary>
