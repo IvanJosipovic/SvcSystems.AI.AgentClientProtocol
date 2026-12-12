@@ -12,7 +12,7 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// <summary>
 /// SSE transport configuration
 /// 
-/// Only available when the Agent capabilities indicate `mcp_capabilities.sse` is `true`.
+/// Only available when the Agent capabilities indicate `mcpCapabilities.sse` is `true`.
 /// </summary>
 public sealed class McpServerSse : McpServer
 {

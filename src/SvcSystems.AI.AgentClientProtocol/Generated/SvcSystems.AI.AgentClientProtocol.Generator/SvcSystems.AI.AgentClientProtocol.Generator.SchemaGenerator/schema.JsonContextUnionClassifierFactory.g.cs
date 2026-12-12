@@ -16,7 +16,7 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
     private static readonly Dictionary<Type, UnionClassifierDefinition> Definitions = new()
     {
         [typeof(AgentNotificationParams)] = new(
-            new Type[] { typeof(SessionNotification), typeof(CompleteElicitationNotification), typeof(JsonElement) },
+            new Type[] { typeof(SessionNotification), typeof(CompleteElicitationNotification), typeof(AuthStatusUpdateNotification), typeof(JsonElement) },
             new Type[] {  },
             new Type[] {  },
             new Type[] {  },
@@ -37,6 +37,7 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
             {
                 new(typeof(SessionNotification), new string[] { "sessionId", "update" }, new string[] { "sessionId", "update" }),
                 new(typeof(CompleteElicitationNotification), new string[] { "elicitationId" }, new string[] { "elicitationId" }),
+                new(typeof(AuthStatusUpdateNotification), new string[] { "state" }, new string[] { "state", "accounts" }),
                 new(typeof(JsonElement), new string[] {  }, new string[] {  }),
             }),
         [typeof(AgentRequestParams)] = new(
@@ -71,7 +72,7 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
                 new(typeof(JsonElement), new string[] {  }, new string[] {  }),
             }),
         [typeof(AgentResponseCase0Result)] = new(
-            new Type[] { typeof(InitializeResponse), typeof(AuthenticateResponse), typeof(LogoutResponse), typeof(NewSessionResponse), typeof(LoadSessionResponse), typeof(ListSessionsResponse), typeof(DeleteSessionResponse), typeof(ResumeSessionResponse), typeof(CloseSessionResponse), typeof(SetSessionModeResponse), typeof(SetSessionConfigOptionResponse), typeof(PromptResponse), typeof(JsonElement) },
+            new Type[] { typeof(InitializeResponse), typeof(AuthenticateResponse), typeof(LogoutResponse), typeof(AuthStatusResponse), typeof(NewSessionResponse), typeof(LoadSessionResponse), typeof(ListSessionsResponse), typeof(DeleteSessionResponse), typeof(SetSessionTitleResponse), typeof(ResumeSessionResponse), typeof(CloseSessionResponse), typeof(SetSessionModeResponse), typeof(SetSessionConfigOptionResponse), typeof(PromptResponse), typeof(JsonElement) },
             new Type[] {  },
             new Type[] {  },
             new Type[] {  },
@@ -93,10 +94,12 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
                 new(typeof(InitializeResponse), new string[] { "protocolVersion" }, new string[] { "protocolVersion", "agentCapabilities", "authMethods", "agentInfo" }),
                 new(typeof(AuthenticateResponse), new string[] {  }, new string[] {  }),
                 new(typeof(LogoutResponse), new string[] {  }, new string[] {  }),
+                new(typeof(AuthStatusResponse), new string[] { "state" }, new string[] { "state", "accounts" }),
                 new(typeof(NewSessionResponse), new string[] { "sessionId" }, new string[] { "sessionId" }),
                 new(typeof(LoadSessionResponse), new string[] {  }, new string[] {  }),
                 new(typeof(ListSessionsResponse), new string[] { "sessions" }, new string[] { "sessions", "nextCursor" }),
                 new(typeof(DeleteSessionResponse), new string[] {  }, new string[] {  }),
+                new(typeof(SetSessionTitleResponse), new string[] { "title" }, new string[] { "title" }),
                 new(typeof(ResumeSessionResponse), new string[] {  }, new string[] {  }),
                 new(typeof(CloseSessionResponse), new string[] {  }, new string[] {  }),
                 new(typeof(SetSessionModeResponse), new string[] {  }, new string[] {  }),
@@ -152,7 +155,7 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
                 new(typeof(JsonElement), new string[] {  }, new string[] {  }),
             }),
         [typeof(ClientRequestParams)] = new(
-            new Type[] { typeof(InitializeRequest), typeof(AuthenticateRequest), typeof(LogoutRequest), typeof(NewSessionRequest), typeof(LoadSessionRequest), typeof(ListSessionsRequest), typeof(DeleteSessionRequest), typeof(ResumeSessionRequest), typeof(CloseSessionRequest), typeof(SetSessionModeRequest), typeof(SetSessionConfigOptionRequest), typeof(PromptRequest), typeof(JsonElement) },
+            new Type[] { typeof(InitializeRequest), typeof(AuthenticateRequest), typeof(LogoutRequest), typeof(AuthStatusRequest), typeof(NewSessionRequest), typeof(LoadSessionRequest), typeof(ListSessionsRequest), typeof(DeleteSessionRequest), typeof(SetSessionTitleRequest), typeof(ResumeSessionRequest), typeof(CloseSessionRequest), typeof(SetSessionModeRequest), typeof(SetSessionConfigOptionRequest), typeof(PromptRequest), typeof(JsonElement) },
             new Type[] {  },
             new Type[] {  },
             new Type[] {  },
@@ -174,10 +177,12 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
                 new(typeof(InitializeRequest), new string[] { "protocolVersion" }, new string[] { "protocolVersion", "clientCapabilities", "clientInfo" }),
                 new(typeof(AuthenticateRequest), new string[] { "methodId" }, new string[] { "methodId" }),
                 new(typeof(LogoutRequest), new string[] {  }, new string[] {  }),
+                new(typeof(AuthStatusRequest), new string[] {  }, new string[] {  }),
                 new(typeof(NewSessionRequest), new string[] { "cwd", "mcpServers" }, new string[] {  }),
                 new(typeof(LoadSessionRequest), new string[] { "mcpServers", "cwd", "sessionId" }, new string[] {  }),
                 new(typeof(ListSessionsRequest), new string[] {  }, new string[] { "cursor" }),
                 new(typeof(DeleteSessionRequest), new string[] { "sessionId" }, new string[] {  }),
+                new(typeof(SetSessionTitleRequest), new string[] { "sessionId", "title" }, new string[] { "title" }),
                 new(typeof(ResumeSessionRequest), new string[] { "sessionId", "cwd" }, new string[] {  }),
                 new(typeof(CloseSessionRequest), new string[] { "sessionId" }, new string[] {  }),
                 new(typeof(SetSessionModeRequest), new string[] { "sessionId", "modeId" }, new string[] { "modeId" }),

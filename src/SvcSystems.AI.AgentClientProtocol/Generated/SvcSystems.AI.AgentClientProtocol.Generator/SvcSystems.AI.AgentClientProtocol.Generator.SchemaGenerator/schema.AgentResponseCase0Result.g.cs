@@ -12,4 +12,4 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// Method-specific response data.
 /// </summary>
 [JsonUnion]
-internal union AgentResponseCase0Result(InitializeResponse, AuthenticateResponse, LogoutResponse, NewSessionResponse, LoadSessionResponse, ListSessionsResponse, DeleteSessionResponse, ResumeSessionResponse, CloseSessionResponse, SetSessionModeResponse, SetSessionConfigOptionResponse, PromptResponse, JsonElement);
+internal union AgentResponseCase0Result(InitializeResponse, AuthenticateResponse, LogoutResponse, AuthStatusResponse, NewSessionResponse, LoadSessionResponse, ListSessionsResponse, DeleteSessionResponse, SetSessionTitleResponse, ResumeSessionResponse, CloseSessionResponse, SetSessionModeResponse, SetSessionConfigOptionResponse, PromptResponse, JsonElement);

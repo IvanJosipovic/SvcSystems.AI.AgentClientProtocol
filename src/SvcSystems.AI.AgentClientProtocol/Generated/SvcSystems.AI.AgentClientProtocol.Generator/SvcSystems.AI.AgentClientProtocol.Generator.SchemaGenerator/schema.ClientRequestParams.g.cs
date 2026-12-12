@@ -17,4 +17,4 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// This enum encompasses all method calls from client to agent.
 /// </summary>
 [JsonUnion]
-internal union ClientRequestParams(InitializeRequest, AuthenticateRequest, LogoutRequest, NewSessionRequest, LoadSessionRequest, ListSessionsRequest, DeleteSessionRequest, ResumeSessionRequest, CloseSessionRequest, SetSessionModeRequest, SetSessionConfigOptionRequest, PromptRequest, JsonElement);
+internal union ClientRequestParams(InitializeRequest, AuthenticateRequest, LogoutRequest, AuthStatusRequest, NewSessionRequest, LoadSessionRequest, ListSessionsRequest, DeleteSessionRequest, SetSessionTitleRequest, ResumeSessionRequest, CloseSessionRequest, SetSessionModeRequest, SetSessionConfigOptionRequest, PromptRequest, JsonElement);
