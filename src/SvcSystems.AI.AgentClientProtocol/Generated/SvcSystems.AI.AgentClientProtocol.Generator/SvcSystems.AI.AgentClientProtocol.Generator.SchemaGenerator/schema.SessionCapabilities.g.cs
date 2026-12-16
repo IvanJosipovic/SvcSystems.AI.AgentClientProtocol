@@ -64,6 +64,18 @@ public sealed partial class SessionCapabilities
     public SessionSystemPromptCapabilities? SystemPrompt { get; init; }
 
     /// <summary>
+    /// Whether the Agent supports `session/set_title`.
+    /// 
+    /// Optional. Omitted or `null` both mean the Agent does not advertise support.
+    /// Supplying `{}` means Clients can set session titles.
+    /// 
+    /// Agents report titles through `session/list` and `session_info_update` whether or not
+    /// they advertise this capability.
+    /// </summary>
+    [JsonPropertyName("title")]
+    public SessionTitleCapabilities? Title { get; init; }
+
+    /// <summary>
     /// Whether the agent supports `session/resume`.
     /// 
     /// Optional. Omitted or `null` both mean the agent does not advertise support.
