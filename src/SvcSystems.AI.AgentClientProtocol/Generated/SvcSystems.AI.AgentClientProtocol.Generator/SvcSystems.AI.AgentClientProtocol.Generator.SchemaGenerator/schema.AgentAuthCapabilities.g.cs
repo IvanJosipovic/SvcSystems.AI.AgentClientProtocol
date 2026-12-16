@@ -15,6 +15,16 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 public sealed partial class AgentAuthCapabilities
 {
     /// <summary>
+    /// Whether the Agent supports the `auth/status` method.
+    /// 
+    /// Optional. Omitted and `null` are equivalent and mean the Agent does not advertise support.
+    /// Supplying `{}` means the Agent supports the `auth/status` method and can send
+    /// `auth/status_update` notifications.
+    /// </summary>
+    [JsonPropertyName("status")]
+    public AuthStatusCapabilities? Status { get; init; }
+
+    /// <summary>
     /// Whether the agent supports the logout method.
     /// 
     /// Optional. Omitted or `null` both mean the agent does not advertise support.

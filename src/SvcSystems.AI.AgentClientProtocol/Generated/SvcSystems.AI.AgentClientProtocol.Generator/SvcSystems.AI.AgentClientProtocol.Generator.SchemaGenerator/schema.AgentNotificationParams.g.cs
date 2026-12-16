@@ -17,4 +17,4 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// Notifications do not expect a response.
 /// </summary>
 [JsonUnion]
-internal union AgentNotificationParams(SessionNotification, CompleteElicitationNotification, JsonElement);
+internal union AgentNotificationParams(SessionNotification, CompleteElicitationNotification, AuthStatusUpdateNotification, JsonElement);

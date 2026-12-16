@@ -12,7 +12,7 @@ namespace SvcSystems.AI.AgentClientProtocol.Models;
 /// <summary>
 /// HTTP transport configuration
 /// 
-/// Only available when the Agent capabilities indicate `mcp_capabilities.http` is `true`.
+/// Only available when the Agent capabilities indicate `mcpCapabilities.http` is `true`.
 /// </summary>
 public sealed class McpServerHttp : McpServer
 {

@@ -15,9 +15,11 @@ internal static class Methods
     internal const string SessionCancel = "session/cancel";
     internal const string SessionList = "session/list";
     internal const string SessionDelete = "session/delete";
+    internal const string SessionSetTitle = "session/set_title";
     internal const string SessionResume = "session/resume";
     internal const string SessionClose = "session/close";
     internal const string Logout = "logout";
+    internal const string AuthStatus = "auth/status";
     internal const string SessionRequestPermission = "session/request_permission";
     internal const string SessionUpdate = "session/update";
     internal const string FsWriteTextFile = "fs/write_text_file";
@@ -29,5 +31,6 @@ internal static class Methods
     internal const string TerminalKill = "terminal/kill";
     internal const string ElicitationCreate = "elicitation/create";
     internal const string ElicitationComplete = "elicitation/complete";
+    internal const string AuthStatusUpdate = "auth/status_update";
     internal const string CancelRequest = "$/cancel_request";
 }
