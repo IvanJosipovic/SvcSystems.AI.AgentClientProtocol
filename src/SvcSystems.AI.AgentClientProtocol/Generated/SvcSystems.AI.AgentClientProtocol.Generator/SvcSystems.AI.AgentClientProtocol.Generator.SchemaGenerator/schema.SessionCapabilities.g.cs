@@ -64,6 +64,16 @@ public sealed partial class SessionCapabilities
     public SessionSystemPromptCapabilities? SystemPrompt { get; init; }
 
     /// <summary>
+    /// Whether the Agent supports `session/options`.
+    /// 
+    /// Optional. Omitted or `null` both mean the Agent does not advertise support.
+    /// Supplying `{}` means the Agent supports `session/options` and accepts initial
+    /// config option values on session setup requests.
+    /// </summary>
+    [JsonPropertyName("options")]
+    public SessionOptionsCapabilities? Options { get; init; }
+
+    /// <summary>
     /// Whether the Agent supports `session/set_title`.
     /// 
     /// Optional. Omitted or `null` both mean the Agent does not advertise support.

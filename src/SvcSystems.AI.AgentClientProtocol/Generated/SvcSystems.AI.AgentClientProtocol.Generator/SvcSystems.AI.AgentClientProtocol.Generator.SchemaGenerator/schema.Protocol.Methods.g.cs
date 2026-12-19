@@ -15,6 +15,7 @@ internal static class Methods
     internal const string SessionCancel = "session/cancel";
     internal const string SessionList = "session/list";
     internal const string SessionDelete = "session/delete";
+    internal const string SessionOptions = "session/options";
     internal const string SessionSetTitle = "session/set_title";
     internal const string SessionResume = "session/resume";
     internal const string SessionClose = "session/close";
