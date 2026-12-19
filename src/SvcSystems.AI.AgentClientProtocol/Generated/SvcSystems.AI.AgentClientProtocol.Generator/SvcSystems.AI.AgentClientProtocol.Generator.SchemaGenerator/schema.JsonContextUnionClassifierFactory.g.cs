@@ -72,7 +72,7 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
                 new(typeof(JsonElement), new string[] {  }, new string[] {  }),
             }),
         [typeof(AgentResponseCase0Result)] = new(
-            new Type[] { typeof(InitializeResponse), typeof(AuthenticateResponse), typeof(LogoutResponse), typeof(AuthStatusResponse), typeof(NewSessionResponse), typeof(LoadSessionResponse), typeof(ListSessionsResponse), typeof(DeleteSessionResponse), typeof(SetSessionTitleResponse), typeof(ResumeSessionResponse), typeof(CloseSessionResponse), typeof(SetSessionModeResponse), typeof(SetSessionConfigOptionResponse), typeof(PromptResponse), typeof(JsonElement) },
+            new Type[] { typeof(InitializeResponse), typeof(AuthenticateResponse), typeof(LogoutResponse), typeof(AuthStatusResponse), typeof(NewSessionResponse), typeof(LoadSessionResponse), typeof(ListSessionsResponse), typeof(DeleteSessionResponse), typeof(SessionOptionsResponse), typeof(SetSessionTitleResponse), typeof(ResumeSessionResponse), typeof(CloseSessionResponse), typeof(SetSessionModeResponse), typeof(SetSessionConfigOptionResponse), typeof(PromptResponse), typeof(JsonElement) },
             new Type[] {  },
             new Type[] {  },
             new Type[] {  },
@@ -99,6 +99,7 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
                 new(typeof(LoadSessionResponse), new string[] {  }, new string[] {  }),
                 new(typeof(ListSessionsResponse), new string[] { "sessions" }, new string[] { "sessions", "nextCursor" }),
                 new(typeof(DeleteSessionResponse), new string[] {  }, new string[] {  }),
+                new(typeof(SessionOptionsResponse), new string[] {  }, new string[] {  }),
                 new(typeof(SetSessionTitleResponse), new string[] { "title" }, new string[] { "title" }),
                 new(typeof(ResumeSessionResponse), new string[] {  }, new string[] {  }),
                 new(typeof(CloseSessionResponse), new string[] {  }, new string[] {  }),
@@ -155,7 +156,7 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
                 new(typeof(JsonElement), new string[] {  }, new string[] {  }),
             }),
         [typeof(ClientRequestParams)] = new(
-            new Type[] { typeof(InitializeRequest), typeof(AuthenticateRequest), typeof(LogoutRequest), typeof(AuthStatusRequest), typeof(NewSessionRequest), typeof(LoadSessionRequest), typeof(ListSessionsRequest), typeof(DeleteSessionRequest), typeof(SetSessionTitleRequest), typeof(ResumeSessionRequest), typeof(CloseSessionRequest), typeof(SetSessionModeRequest), typeof(SetSessionConfigOptionRequest), typeof(PromptRequest), typeof(JsonElement) },
+            new Type[] { typeof(InitializeRequest), typeof(AuthenticateRequest), typeof(LogoutRequest), typeof(AuthStatusRequest), typeof(NewSessionRequest), typeof(LoadSessionRequest), typeof(ListSessionsRequest), typeof(DeleteSessionRequest), typeof(SessionOptionsRequest), typeof(SetSessionTitleRequest), typeof(ResumeSessionRequest), typeof(CloseSessionRequest), typeof(SetSessionModeRequest), typeof(SetSessionConfigOptionRequest), typeof(PromptRequest), typeof(JsonElement) },
             new Type[] {  },
             new Type[] {  },
             new Type[] {  },
@@ -182,6 +183,7 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
                 new(typeof(LoadSessionRequest), new string[] { "mcpServers", "cwd", "sessionId" }, new string[] {  }),
                 new(typeof(ListSessionsRequest), new string[] {  }, new string[] { "cursor" }),
                 new(typeof(DeleteSessionRequest), new string[] { "sessionId" }, new string[] {  }),
+                new(typeof(SessionOptionsRequest), new string[] { "cwd" }, new string[] {  }),
                 new(typeof(SetSessionTitleRequest), new string[] { "sessionId", "title" }, new string[] { "title" }),
                 new(typeof(ResumeSessionRequest), new string[] { "sessionId", "cwd" }, new string[] {  }),
                 new(typeof(CloseSessionRequest), new string[] { "sessionId" }, new string[] {  }),
@@ -393,6 +395,30 @@ internal sealed class JsonContextUnionClassifierFactory : JsonTypeClassifierFact
                 new(typeof(ErrorStopReason), new string[] { "stopReason" }, new string[] { "error" }),
                 new(typeof(IdleStateUpdateCase6), new string[] { "stopReason" }, new string[] {  }),
                 new(typeof(IdleStateUpdateCase7), new string[] {  }, new string[] {  }),
+            }),
+        [typeof(InitialSessionConfigOption)] = new(
+            new Type[] { typeof(InitialSessionConfigOptionCase0), typeof(InitialSessionConfigOptionCase1) },
+            new Type[] {  },
+            new Type[] {  },
+            new Type[] {  },
+            new Type[] {  },
+            false,
+            "type",
+            new Dictionary<string, Type>(StringComparer.Ordinal)
+            {
+                ["boolean"] = typeof(InitialSessionConfigOptionCase0),
+            },
+            null,
+            null,
+            null,
+            typeof(InitialSessionConfigOptionCase1),
+            false,
+            true,
+            false,
+            new UnionCaseClassifierDefinition[]
+            {
+                new(typeof(InitialSessionConfigOptionCase0), new string[] { "type", "value" }, new string[] { "type" }),
+                new(typeof(InitialSessionConfigOptionCase1), new string[] { "value" }, new string[] {  }),
             }),
         [typeof(MultiSelectItems)] = new(
             new Type[] { typeof(StringMultiSelectItems), typeof(MultiSelectItemsCase1), typeof(TitledMultiSelectItems) },
