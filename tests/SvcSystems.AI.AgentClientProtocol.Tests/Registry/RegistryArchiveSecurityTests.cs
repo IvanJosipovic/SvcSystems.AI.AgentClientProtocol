@@ -92,10 +92,12 @@ public sealed class RegistryArchiveSecurityTests
             new HttpClient(),
             TestAgentsDirectory,
             static (_, _) => Task.FromResult<string?>(null),
+            inheritEnvironment: true,
+            environment: new Dictionary<string, string?>(),
             requireChecksum: false,
-            maxArchiveBytes,
-            maxArchiveEntries,
-            maxCompressionRatio);
+            maxArchiveBytes: maxArchiveBytes,
+            maxArchiveEntries: maxArchiveEntries,
+            maxCompressionRatio: maxCompressionRatio);
 
     private async Task<string> CreateZipWithSymlink()
     {

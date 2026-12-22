@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using SvcSystems.AI.AgentClientProtocol.Registry.Models;
+using SvcSystems.AI.AgentClientProtocol.Transport;
 
 namespace SvcSystems.AI.AgentClientProtocol.Registry;
 
@@ -19,11 +20,15 @@ internal sealed class RegistryBinaryInstaller
     private readonly int _maxArchiveEntries;
     private readonly double _maxCompressionRatio;
     private readonly Func<string, CancellationToken, Task<string?>> _findUsableCommand;
+    private readonly bool _inheritEnvironment;
+    private readonly IReadOnlyDictionary<string, string?> _environment;
 
     public RegistryBinaryInstaller(
         HttpClient httpClient,
         string? agentsDirectory,
         Func<string, CancellationToken, Task<string?>> findUsableCommand,
+        bool inheritEnvironment,
+        IReadOnlyDictionary<string, string?> environment,
         bool requireChecksum = false,
         long maxArchiveBytes = 100_000_000,
         int maxArchiveEntries = 10_000,
@@ -36,7 +41,10 @@ internal sealed class RegistryBinaryInstaller
         _maxArchiveBytes = maxArchiveBytes > 0 ? maxArchiveBytes : throw new ArgumentOutOfRangeException(nameof(maxArchiveBytes));
         _maxArchiveEntries = maxArchiveEntries > 0 ? maxArchiveEntries : throw new ArgumentOutOfRangeException(nameof(maxArchiveEntries));
         _maxCompressionRatio = maxCompressionRatio > 0 ? maxCompressionRatio : throw new ArgumentOutOfRangeException(nameof(maxCompressionRatio));
+        _inheritEnvironment = inheritEnvironment;
+        _environment = environment ?? throw new ArgumentNullException(nameof(environment));
     }
+
     internal async Task<string> EnsureInstalledAsync(
         RegistryAgent agent,
         string version,
@@ -332,7 +340,7 @@ internal sealed class RegistryBinaryInstaller
                 "This binary uses a .tar.bz2 archive, but no system 'tar' command is available. Install tar or use another advertised distribution.");
         }
 
-        var verboseListing = await RunToolAsync(tar, ["-tvjf", archivePath], ArchiveToolTimeout, cancellationToken).ConfigureAwait(false);
+        var verboseListing = await RunToolAsync(tar, ["-tvjf", archivePath], ArchiveToolTimeout, _inheritEnvironment, _environment, cancellationToken).ConfigureAwait(false);
         int entryCount = 0;
         foreach (var line in verboseListing.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
@@ -352,12 +360,12 @@ internal sealed class RegistryBinaryInstaller
             }
         }
 
-        var listing = await RunToolAsync(tar, ["-tjf", archivePath], ArchiveToolTimeout, cancellationToken).ConfigureAwait(false);
+        var listing = await RunToolAsync(tar, ["-tjf", archivePath], ArchiveToolTimeout, _inheritEnvironment, _environment, cancellationToken).ConfigureAwait(false);
         foreach (var member in listing.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries))
         {
             _ = GetContainedCommandPath(destination, member);
         }
-        _ = await RunToolAsync(tar, ["-xjf", archivePath, "-C", destination], ArchiveToolTimeout, cancellationToken).ConfigureAwait(false);
+        _ = await RunToolAsync(tar, ["-xjf", archivePath, "-C", destination], ArchiveToolTimeout, _inheritEnvironment, _environment, cancellationToken).ConfigureAwait(false);
 
         // Post-extraction validation for bzip2 (since we can't easily track during extraction)
         long totalBytesWritten = 0;
@@ -385,21 +393,23 @@ internal sealed class RegistryBinaryInstaller
         string fileName,
         IReadOnlyList<string> arguments,
         TimeSpan timeout,
+        bool inheritEnvironment,
+        IReadOnlyDictionary<string, string?> environment,
         CancellationToken cancellationToken)
     {
-        using var process = new Process
+        var startInfo = new ProcessStartInfo
         {
-            StartInfo = new ProcessStartInfo
-            {
-                FileName = fileName,
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-                StandardOutputEncoding = Encoding.UTF8,
-                StandardErrorEncoding = Encoding.UTF8,
-            },
+            FileName = fileName,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
         };
+        ProcessEnvironment.Apply(startInfo, inheritEnvironment, environment);
+
+        using var process = new Process { StartInfo = startInfo };
         foreach (var argument in arguments)
         {
             process.StartInfo.ArgumentList.Add(argument);

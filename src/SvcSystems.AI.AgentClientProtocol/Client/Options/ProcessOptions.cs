@@ -12,7 +12,16 @@ public sealed class ProcessOptions
     /// <summary>Initial working directory for the agent process.</summary>
     public string? WorkingDirectory { get; init; }
 
-    /// <summary>Environment variables added to or overridden in the child process.</summary>
+    /// <summary>
+    /// Whether the child inherits environment variables from the host process. Defaults to <see langword="true"/>.
+    /// Set to <see langword="false"/> to pass only the variables in <see cref="Environment"/>.
+    /// </summary>
+    public bool InheritEnvironment { get; init; } = true;
+
+    /// <summary>
+    /// Environment variables added to or overridden in the child process. When
+    /// <see cref="InheritEnvironment"/> is <see langword="false"/>, these are the only variables passed.
+    /// </summary>
     public IReadOnlyDictionary<string, string?> Environment { get; init; } =
         new Dictionary<string, string?>();
 

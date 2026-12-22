@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Runtime.InteropServices;
 using SvcSystems.AI.AgentClientProtocol.Registry.Models;
+using SvcSystems.AI.AgentClientProtocol.Transport;
 
 namespace SvcSystems.AI.AgentClientProtocol.Registry;
 
@@ -17,26 +18,33 @@ public sealed class RegistryAgentLauncher : IDisposable
     private readonly Func<string, CancellationToken, Task<string?>> _findUsableCommand;
     private readonly RegistryBinaryInstaller _binaryInstaller;
     private readonly RegistryAgentReleaseChannel _releaseChannel;
+    private readonly bool _inheritEnvironment;
+    private readonly IReadOnlyDictionary<string, string?> _environment;
 
     /// <summary>Creates a launcher. A supplied <see cref="HttpClient"/> remains caller-owned.</summary>
     public RegistryAgentLauncher(HttpClient? httpClient = null, RegistryAgentLauncherOptions? options = null)
-        : this(httpClient, options, FindUsableCommandAsync)
+        : this(httpClient, options, null)
     {
     }
 
     internal RegistryAgentLauncher(
         HttpClient? httpClient,
         RegistryAgentLauncherOptions? options,
-        Func<string, CancellationToken, Task<string?>> findUsableCommand)
+        Func<string, CancellationToken, Task<string?>>? findUsableCommand)
     {
         _httpClient = httpClient ?? new HttpClient();
         _ownsHttpClient = httpClient is null;
-        _findUsableCommand = findUsableCommand ?? throw new ArgumentNullException(nameof(findUsableCommand));
         _releaseChannel = options?.ReleaseChannel ?? RegistryAgentReleaseChannel.Stable;
+        _inheritEnvironment = options?.InheritEnvironment ?? true;
+        _environment = CopyEnvironment(options?.Environment);
+        _findUsableCommand = findUsableCommand ?? ((command, cancellationToken) =>
+            FindUsableCommandAsync(command, _inheritEnvironment, _environment, cancellationToken));
         _binaryInstaller = new RegistryBinaryInstaller(
             _httpClient,
             options?.AgentsDirectory,
             _findUsableCommand,
+            _inheritEnvironment,
+            _environment,
             options?.RequireChecksum ?? false,
             options?.MaxArchiveBytes ?? 100_000_000,
             options?.MaxArchiveEntries ?? 10_000,
@@ -65,7 +73,14 @@ public sealed class RegistryAgentLauncher : IDisposable
                 .ConfigureAwait(false);
             if (command is not null)
             {
-                return CreatePackageProcessOptions(command, npx.Package, npx.Args, npx.Env, workingDirectory, addNpxYes: true);
+                return CreatePackageProcessOptions(
+                    command,
+                    npx.Package,
+                    npx.Args,
+                    workingDirectory,
+                    addNpxYes: true,
+                    inheritEnvironment: _inheritEnvironment,
+                    processEnvironment: MergeEnvironment(_environment, npx.Env));
             }
 
             unavailable.Add("npx distribution advertised, but the npx command is missing or failed its --version check");
@@ -76,7 +91,14 @@ public sealed class RegistryAgentLauncher : IDisposable
             var command = await _findUsableCommand("uvx", cancellationToken).ConfigureAwait(false);
             if (command is not null)
             {
-                return CreatePackageProcessOptions(command, uvx.Package, uvx.Args, uvx.Env, workingDirectory, addNpxYes: false);
+                return CreatePackageProcessOptions(
+                    command,
+                    uvx.Package,
+                    uvx.Args,
+                    workingDirectory,
+                    addNpxYes: false,
+                    inheritEnvironment: _inheritEnvironment,
+                    processEnvironment: MergeEnvironment(_environment, uvx.Env));
             }
 
             unavailable.Add("uvx distribution advertised, but the uvx command is missing or failed its --version check");
@@ -98,7 +120,8 @@ public sealed class RegistryAgentLauncher : IDisposable
                 FileName = executable,
                 Arguments = target.Args ?? [],
                 WorkingDirectory = workingDirectory,
-                Environment = ToProcessEnvironment(target.Env),
+                InheritEnvironment = _inheritEnvironment,
+                Environment = MergeEnvironment(_environment, target.Env),
             };
         }
 
@@ -143,9 +166,10 @@ public sealed class RegistryAgentLauncher : IDisposable
         string command,
         string packageSpec,
         IReadOnlyList<string>? args,
-        IReadOnlyDictionary<string, string>? environment,
         string? workingDirectory,
-        bool addNpxYes)
+        bool addNpxYes,
+        bool inheritEnvironment,
+        IReadOnlyDictionary<string, string?> processEnvironment)
     {
         var arguments = new List<string>();
         if (addNpxYes)
@@ -164,18 +188,44 @@ public sealed class RegistryAgentLauncher : IDisposable
             FileName = command,
             Arguments = arguments,
             WorkingDirectory = workingDirectory,
-            Environment = ToProcessEnvironment(environment),
+            InheritEnvironment = inheritEnvironment,
+            Environment = processEnvironment,
         };
     }
 
-    private static IReadOnlyDictionary<string, string?> ToProcessEnvironment(IReadOnlyDictionary<string, string>? environment) =>
-        environment is null
-            ? new Dictionary<string, string?>()
-            : environment.ToDictionary(pair => pair.Key, pair => (string?)pair.Value, StringComparer.Ordinal);
-
-    private static async Task<string?> FindUsableCommandAsync(string command, CancellationToken cancellationToken)
+    private static IReadOnlyDictionary<string, string?> CopyEnvironment(
+        IReadOnlyDictionary<string, string?>? environment)
     {
-        var path = FindOnPath(command);
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        return environment is null
+            ? new Dictionary<string, string?>(comparer)
+            : environment.ToDictionary(pair => pair.Key, pair => pair.Value, comparer);
+    }
+
+    private static IReadOnlyDictionary<string, string?> MergeEnvironment(
+        IReadOnlyDictionary<string, string?> baseEnvironment,
+        IReadOnlyDictionary<string, string>? additionalEnvironment)
+    {
+        var comparer = OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal;
+        var merged = baseEnvironment.ToDictionary(pair => pair.Key, pair => pair.Value, comparer);
+        if (additionalEnvironment is not null)
+        {
+            foreach (var variable in additionalEnvironment)
+            {
+                merged[variable.Key] = variable.Value;
+            }
+        }
+
+        return merged;
+    }
+
+    private static async Task<string?> FindUsableCommandAsync(
+        string command,
+        bool inheritEnvironment,
+        IReadOnlyDictionary<string, string?> environment,
+        CancellationToken cancellationToken)
+    {
+        var path = FindOnPath(command, inheritEnvironment, environment);
         if (path is null)
         {
             return null;
@@ -183,17 +233,16 @@ public sealed class RegistryAgentLauncher : IDisposable
 
         try
         {
-            using var process = new Process
+            var startInfo = new ProcessStartInfo
             {
-                StartInfo = new ProcessStartInfo
-                {
-                    FileName = path,
-                    UseShellExecute = false,
-                    CreateNoWindow = true,
-                    RedirectStandardOutput = true,
-                    RedirectStandardError = true,
-                },
+                FileName = path,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
             };
+            ProcessEnvironment.Apply(startInfo, inheritEnvironment, environment);
+            using var process = new Process { StartInfo = startInfo };
             process.StartInfo.ArgumentList.Add("--version");
             if (!process.Start())
             {
@@ -227,12 +276,22 @@ public sealed class RegistryAgentLauncher : IDisposable
         }
     }
 
-    private static string? FindOnPath(string command)
+    private static string? FindOnPath(
+        string command,
+        bool inheritEnvironment,
+        IReadOnlyDictionary<string, string?> environment)
     {
+        var path = GetEnvironmentValue("PATH", inheritEnvironment, environment);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        var pathExtensions = GetEnvironmentValue("PATHEXT", inheritEnvironment, environment);
         var extensions = OperatingSystem.IsWindows()
-            ? Environment.GetEnvironmentVariable("PATHEXT")?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? [".EXE", ".CMD", ".BAT"]
+            ? pathExtensions?.Split(';', StringSplitOptions.RemoveEmptyEntries) ?? [".EXE", ".CMD", ".BAT"]
             : [string.Empty];
-        foreach (var directory in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
+        foreach (var directory in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries))
         {
             foreach (var extension in extensions)
             {
@@ -246,6 +305,19 @@ public sealed class RegistryAgentLauncher : IDisposable
         }
 
         return null;
+    }
+
+    private static string? GetEnvironmentValue(
+        string name,
+        bool inheritEnvironment,
+        IReadOnlyDictionary<string, string?> environment)
+    {
+        if (environment.TryGetValue(name, out var value))
+        {
+            return value;
+        }
+
+        return inheritEnvironment ? Environment.GetEnvironmentVariable(name) : null;
     }
 
     private static void TryKill(Process process)

@@ -117,6 +117,13 @@ Other client-side guarantees: terminal output is truncated to the requested byte
 terminal request must name a live session, the number of live sessions is capped, and agent
 authentication environment variables are passed separately so the host can decline them.
 
+Child processes inherit the host environment by default for compatibility. Set
+`ProcessOptions.InheritEnvironment = false` and supply only vetted values through `Environment`
+to isolate an agent. `RegistryAgentLauncherOptions` provides the same policy for package-manager
+probes and archive tools; when inheritance is disabled, configure required variables such as
+`PATH` explicitly. Registry-provided environment values remain on the returned `ProcessOptions`
+and should be validated by the host before launch.
+
 ## Failure handling
 
 | Situation | Behavior |

@@ -62,10 +62,7 @@ internal sealed class StdioTransport : ITransport
         {
             startInfo.ArgumentList.Add(argument);
         }
-        foreach (var variable in options.Environment)
-        {
-            startInfo.Environment[variable.Key] = variable.Value;
-        }
+        ProcessEnvironment.Apply(startInfo, options.InheritEnvironment, options.Environment);
 
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         try
