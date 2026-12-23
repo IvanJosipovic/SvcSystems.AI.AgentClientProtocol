@@ -49,6 +49,29 @@ public sealed partial class NewSessionRequest
     public SystemPrompt? SystemPrompt { get; init; }
 
     /// <summary>
+    /// Initial values for the new session's configuration options.
+    /// 
+    /// Clients MUST NOT send `configOptions` unless the Agent advertises
+    /// `sessionCapabilities.options`. When they include the field, they MUST send an
+    /// array. Omit it or send `[]` to use the Agent's defaults for the new session.
+    /// 
+    /// The Agent applies the entries in order, as if the Client had called
+    /// `session/set_config_option` once per entry after setup.
+    /// 
+    /// The Agent MUST reject the request with `-32602` (Invalid params) if an entry does not
+    /// match the schema or two entries have the same `configId`. It MUST ignore an entry if
+    /// the `configId` is unknown, the `type` does not match the option, or the option does
+    /// not accept the value at that point.
+    /// 
+    /// The Agent MUST return the values the session actually has in `configOptions` in the
+    /// response. It SHOULD NOT send `config_option_update` notifications for these entries.
+    /// It SHOULD NOT send other `session/update` notifications caused by these entries
+    /// before it responds.
+    /// </summary>
+    [JsonPropertyName("configOptions")]
+    public List<InitialSessionConfigOption>? ConfigOptions { get; init => field = value is null ? new List<InitialSessionConfigOption>() : value; }
+
+    /// <summary>
     /// The _meta property is reserved by ACP to allow clients and agents to attach additional
     /// metadata to their interactions. Implementations MUST NOT make assumptions about values at
     /// these keys.
